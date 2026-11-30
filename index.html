@@ -2353,7 +2353,7 @@ function aoCatalogueBrands(){
  const unique=new Map();
  // While Supabase is paging through the full catalogue, keep the curated 15-logo rail
  // complete and stable. Add catalogue-specific logos only after every page is loaded.
- const sourceProducts=window.__aoBrandCatalogueComplete===true?(Array.isArray(products)?products:[]):[];
+ const sourceProducts=Array.isArray(products)?products:[];
  sourceProducts.forEach(product=>{
   const label=String(product?.brand??'').replace(/\s+/g,' ').trim();
   if(!label)return;
@@ -2380,7 +2380,7 @@ const AO_FEATURED_BRAND_LOGOS={
  valentino:{name:'Valentino',aliases:['valentino'],logo:'https://upload.wikimedia.org/wikipedia/commons/b/b3/Valentino_logo.svg'},
  zara:{name:'Zara',aliases:['zara'],logo:'https://upload.wikimedia.org/wikipedia/commons/f/fd/Zara_Logo.svg'}
 };
-const aoBrandKey=value=>String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const aoBrandKey=value=>{const key=String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');return ({dg:'dolcegabbana',dolcegabbana:'dolcegabbana',dolceandgabbana:'dolcegabbana'})[key]||key};
 const AO_BRAND_REGISTRY_PREFIX='__ao_brand_registry__:';
 window.__aoCloudBrandRegistry=window.__aoCloudBrandRegistry||{};
 function aoIsBrandRegistryRow(row){return String(row?.id||'').startsWith(AO_BRAND_REGISTRY_PREFIX)||row?.data?._aoBrandRegistry===true}
@@ -2442,11 +2442,12 @@ function renderFeaturedBrands(){
  rail.innerHTML=entries.map(entry=>'<button type="button" class="brand-logo-item" style="--ao-brand-scale:'+((entry.size||100)/100)+'" data-brand-search="'+safe(entry.brand)+'" aria-label="Shop '+safe(entry.brand)+'">'+(entry.hasCustomColors?'<span class="ao-brand-tint" role="img" aria-label="'+safe(entry.brand)+' logo" style="--ao-logo-src:url(&quot;'+safe(entry.logo)+'&quot;);--ao-logo-light:'+entry.lightColor+';--ao-logo-dark:'+entry.darkColor+'"></span>':'<img data-brand-key="'+safe(entry.key)+'" src="'+safe(entry.logo)+'"'+(!entry.colorLogo?' data-mono-logo="1"':'')+(entry.colorLogo?' data-color-logo="1"':'')+' alt="'+safe(entry.brand)+' logo" loading="eager" fetchpriority="high" decoding="async">')+'</button>').join('');
  rail.setAttribute('aria-label',entries.length?(entries.length+' unique popular brand logos'):'No verified popular brand logos are available yet');
  rail.setAttribute('aria-busy','false');
+ rail.querySelectorAll('.brand-logo-item[data-brand-search]').forEach(btn=>btn.addEventListener('click',e=>{const brand=String(btn.dataset.brandSearch||'').trim();if(!brand)return;e.preventDefault();e.stopPropagation();aoApplyBrandSelection(brand,{scroll:true});}));
  rail.querySelectorAll('img').forEach(img=>img.addEventListener('error',()=>{const item=img.closest('.brand-logo-item');if(item&&!item.dataset.logoUnavailable){item.dataset.logoUnavailable='true';const brand=item.dataset.brandSearch||img.alt.replace(/\s+logo$/i,'')||'Brand';item.innerHTML='<span class=\"ao-brand-logo-fallback\" role=\"img\" aria-label=\"'+safe(brand)+' logo\">'+safe(brand)+'</span>';}}));
 }
 // Paint the complete curated brand set immediately; the full catalogue is merged later.
 renderFeaturedBrands();
-function refreshBrandOptions(){const select=$('#brandFilter');const old=brandFilter;const brands=aoCatalogueBrands();select.innerHTML='<option value="All">All brands</option>'+brands.map(b=>'<option value="'+safe(b)+'">'+safe(b)+'</option>').join('');const matched=brands.find(b=>b.toLocaleLowerCase()===String(old).toLocaleLowerCase());select.value=matched||'All';brandFilter=select.value;renderFeaturedBrands();try{window.aoRenderBrandManagerList?.('admin');window.aoRenderBrandManagerList?.('seller')}catch(_){}}
+function refreshBrandOptions(){const select=$('#brandFilter');if(!select)return;const old=brandFilter;const brands=aoCatalogueBrands();select.innerHTML='<option value="All">All brands</option>'+brands.map(b=>'<option value="'+safe(b)+'">'+safe(b)+'</option>').join('');let matched=brands.find(b=>aoBrandKey(b)===aoBrandKey(old));if(old!=='All'&&!matched){matched=String(old);select.add(new Option(matched,matched));}select.value=matched||'All';brandFilter=select.value;renderFeaturedBrands();try{window.aoRenderBrandManagerList?.('admin');window.aoRenderBrandManagerList?.('seller')}catch(_){}}
 function refreshCategoryOptions(){ $$('#filters .dynamic-cat').forEach(b=>b.remove()); const base=['All','Sneakers','Apparel','Accessories','New','Under $100']; const cats=[...new Set(products.map(p=>p.category).filter(Boolean))].filter(c=>!base.includes(c)).sort(); const sortEl=$('#sort'); cats.forEach(c=>sortEl.insertAdjacentHTML('beforebegin',`<button type="button" class="chip dynamic-cat" data-cat="${safe(c)}">${safe(c)}</button>`)); }
 const money=n=>window.aoFormatCurrency?window.aoFormatCurrency(n):new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(n);
 window.aoPaymentMethodLabel=(value)=>{const key=String(value??'').trim().toLowerCase();const labels={in_hand:'Cash payment',cash:'Cash payment',on_delivery:'Cash on delivery',online:'Online payment',card:'Card payment',bank_transfer:'Bank transfer'};return labels[key]||'Payment method to be confirmed'};
@@ -2779,41 +2780,37 @@ async function aoHydrateAjayDataFromSupabaseOnce(){
  const AO_PRODUCT_PAGE_SIZE=48;
  const productRequest=aoRetryCloudRead(()=>db.from('ao_products').select('id,data',{count:'exact'}).order('id',{ascending:true}).range(0,AO_PRODUCT_PAGE_SIZE-1));
  async function aoLoadRemainingStoreProducts(firstRows,exactCount){
-  // Fetch the remaining catalogue in small parallel batches. This avoids a long
-  // chain of one-page-at-a-time requests while keeping Supabase request pressure modest.
-  const initialRows=Array.isArray(firstRows)?firstRows:[];
-  const totalRows=exactCount!=null&&Number.isFinite(Number(exactCount))?Number(exactCount):null;
+  // Use the Supabase row id as the canonical fallback when older product payloads
+  // do not repeat that id inside data. Do not discard valid catalogue rows.
+  const productFromRow=row=>{
+   if(!row||aoIsBrandRegistryRow(row)||String(row.id||'')==='__ao_homepage_images__')return null;
+   const data=row.data;
+   if(!data||typeof data!=='object'||Array.isArray(data))return null;
+   const id=data.id!=null&&String(data.id).trim()?data.id:row.id;
+   if(id==null||String(id).startsWith(AO_BRAND_REGISTRY_PREFIX)||String(id)==='__ao_homepage_images__')return null;
+   return {...data,id:String(id)};
+  };
   const byId=new Map();
-  initialRows.forEach(row=>{
+  (Array.isArray(firstRows)?firstRows:[]).forEach(row=>{
    if(aoIsBrandRegistryRow(row)){aoApplyBrandRegistryRow(row);return;}
-   if(String(row?.id||'')===HOMEPAGE_SETTINGS_ID)return;
-   if(row?.data&&row.data.id!=null)byId.set(String(row.data.id),row.data);
+   const item=productFromRow(row);if(item)byId.set(String(item.id),item);
   });
-  let offset=initialRows.length;
-  let pageNumber=1;
+  let offset=(Array.isArray(firstRows)?firstRows.length:0);
   const pageSize=AO_PRODUCT_PAGE_SIZE;
-  const maxPages=totalRows==null?500:Math.max(0,Math.ceil(totalRows/pageSize)-1);
-  while(pageNumber<=maxPages){
-   const batch=[];
-   for(let i=0;i<4&&pageNumber<=maxPages;i++,pageNumber++){
-    const from=offset+(pageNumber-1)*pageSize;
-    const to=from+pageSize-1;
-    batch.push(aoRetryCloudRead(()=>db.from('ao_products').select('id,data').order('id',{ascending:true}).range(from,to)));
-   }
-   const results=await Promise.all(batch);
-   let received=0;
-   results.forEach(result=>{
-    if(result?.error)throw result.error;
-    const rows=Array.isArray(result?.data)?result.data:[];
-    received+=rows.length;
-    rows.forEach(row=>{
-     if(aoIsBrandRegistryRow(row)){aoApplyBrandRegistryRow(row);return;}
-     if(String(row?.id||'')===HOMEPAGE_SETTINGS_ID)return;
-     if(row?.data&&row.data.id!=null)byId.set(String(row.data.id),row.data);
-    });
+  // A short non-empty response can mean the API capped the requested range
+  // (e.g. 46 returned for 48 requested), not that the catalogue has ended.
+  // Continue from the actual next row and stop only when Supabase returns none.
+  while(true){
+   const result=await aoRetryCloudRead(()=>db.from('ao_products').select('id,data').order('id',{ascending:true}).range(offset,offset+pageSize-1));
+   if(result?.error)throw result.error;
+   const rows=Array.isArray(result?.data)?result.data:[];
+   if(!rows.length)break;
+   rows.forEach(row=>{
+    if(aoIsBrandRegistryRow(row)){aoApplyBrandRegistryRow(row);return;}
+    const item=productFromRow(row);if(item)byId.set(String(item.id),item);
    });
-   if(!received)break;
-   // Unknown counts: stop only after an empty page; known counts use the exact page count.
+   offset+=rows.length;
+   await new Promise(resolve=>setTimeout(resolve,40));
   }
   products=[...byId.values()];
   write('products',products);
@@ -2821,8 +2818,7 @@ async function aoHydrateAjayDataFromSupabaseOnce(){
   window.__aoBrandCatalogueComplete=true;
   aoFeaturedBrandRenderSignature='';
   refreshBrandOptions();refreshCategoryOptions();renderProducts();updateCounts();updateAdmin();renderSearchSuggestions();
-  console.info('[Products] Complete Supabase catalogue loaded before splash:',products.length,'products; unique brand lineup prepared.');
-  // Wait for the full featured brand row to be painted and its logo assets decoded.
+  console.info('[Products] Complete Supabase catalogue loaded:',products.length,'unique products; brand lineup prepared. Supabase row ids are retained when payload ids are absent.');
   await aoPreloadFeaturedBrandLogos();
  }
  async function aoPreloadFeaturedBrandLogos(){
@@ -2869,7 +2865,7 @@ async function aoHydrateAjayDataFromSupabaseOnce(){
   }
   window.__aoInitialProductHydrationComplete=true;
   rows.filter(r=>aoIsBrandRegistryRow(r)).forEach(aoApplyBrandRegistryRow);
-  products=rows.filter(r=>String(r.id)!==HOMEPAGE_SETTINGS_ID&&!aoIsBrandRegistryRow(r)).map(r=>r.data).filter(Boolean);
+  products=rows.filter(r=>String(r.id)!==HOMEPAGE_SETTINGS_ID&&!aoIsBrandRegistryRow(r)).map(r=>{const data=r?.data;if(!data||typeof data!=='object'||Array.isArray(data))return null;const id=data.id!=null&&String(data.id).trim()?data.id:r.id;if(id==null||String(id).startsWith(AO_BRAND_REGISTRY_PREFIX)||String(id)===HOMEPAGE_SETTINGS_ID)return null;return {...data,id:String(id)};}).filter(Boolean);
   window.__aoBrandCatalogueComplete=rows.length<AO_PRODUCT_PAGE_SIZE;
   write('products',products);
   aoLastSyncedProducts=new Map(products.filter(p=>p&&p.id!=null).map(p=>[String(p.id),aoRecordFingerprint(p)]));
@@ -3106,7 +3102,8 @@ $('#products').addEventListener('keydown',e=>{const card=e.target.closest('artic
 $('#products').addEventListener('click',async e=>{const wish=e.target.closest('[data-wish]');if(wish){e.stopPropagation();const id=wish.dataset.wish;const ok=await aoRequireSignIn({type:'wishlist',id});if(!ok)return;aoApplyWishlist(id);return}const card=e.target.closest('[data-open]');if(card)openProduct(card.dataset.open)});$('#products').addEventListener('keydown',e=>{if(e.target.closest('button,[data-wish]'))return;const card=e.target.closest('[data-open]');if(card&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openProduct(card.dataset.open)}});$('#recentProducts').addEventListener('click',e=>{const card=e.target.closest('[data-open]');if(card)openProduct(card.dataset.open)});
 $('#filters').addEventListener('click',e=>{const b=e.target.closest('button[data-cat]');if(b){e.preventDefault();setCategory(b.dataset.cat)}});
 $$('.collection-tile').forEach(b=>b.addEventListener('click',()=>setCategory(b.dataset.cat)));
-$('#brandFilter').addEventListener('change',e=>{brandFilter=e.target.value;aoResetProductBatch();renderProducts()});$('#conditionFilter').addEventListener('change',e=>{conditionFilter=e.target.value;aoResetProductBatch();renderProducts()});$('#priceFilter').addEventListener('change',e=>{priceFilter=e.target.value;aoResetProductBatch();renderProducts()});
+function aoApplyBrandSelection(value,{scroll=false}={}){const chosen=String(value||'All').trim()||'All';brandFilter=chosen;category='All';query='';conditionFilter='All';priceFilter='all';sort='featured';const search=$('#search');if(search)search.value='';const select=$('#brandFilter');if(select){if(chosen!=='All'&&!Array.from(select.options).some(o=>aoBrandKey(o.value)===aoBrandKey(chosen)))select.add(new Option(chosen,chosen));const option=Array.from(select.options).find(o=>aoBrandKey(o.value)===aoBrandKey(chosen));select.value=option?option.value:'All';brandFilter=select.value;}const condition=$('#conditionFilter');if(condition)condition.value='All';const price=$('#priceFilter');if(price)price.value='all';const sortSelect=$('#sort');if(sortSelect)sortSelect.value='featured';$$('#filters .chip[data-cat]').forEach(b=>{const active=b.dataset.cat==='All';b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});hideSearchSuggestions();aoResetProductBatch();renderProducts();if(scroll)$('#shop')?.scrollIntoView({behavior:'smooth',block:'start'});}
+$('#brandFilter').addEventListener('change',e=>aoApplyBrandSelection(e.target.value));$('#conditionFilter').addEventListener('change',e=>{conditionFilter=e.target.value;aoResetProductBatch();renderProducts()});$('#priceFilter').addEventListener('change',e=>{priceFilter=e.target.value;aoResetProductBatch();renderProducts()});
 $('#resetFilters').addEventListener('click',()=>{aoResetProductBatch();category='All';query='';brandFilter='All';conditionFilter='All';priceFilter='all';sort='featured';$('#search').value='';$('#sort').value='featured';$('#conditionFilter').value='All';$('#priceFilter').value='all';$('#brandFilter').value='All';$$('#filters .chip[data-cat]').forEach(b=>{const active=b.dataset.cat==='All';b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))});renderProducts();toast('All filters reset')});
 $('#clearRecent').addEventListener('click',()=>{recentlyViewed=[];write('recentlyViewed',recentlyViewed);renderRecentlyViewed();toast('Recently viewed history cleared')});
 $('#products').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.product')){e.preventDefault();openProduct(e.target.dataset.open)}});$('#recentProducts').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.product')){e.preventDefault();openProduct(e.target.dataset.open)}});
@@ -3931,7 +3928,7 @@ if(mobileMenuBtn && primaryNav){
 $$('.logo-brand').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();window.scrollTo({top:0,behavior:'smooth'});}));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){ $$('.modal.show').forEach(m=>m.classList.remove('show')); $('#drawerOverlay').classList.remove('show');hideSearchSuggestions();}});
 // Marketplace discovery interactions: featured brands, curated edits, release radar and editorial cards.
-document.addEventListener('click',e=>{const btn=e.target.closest('[data-brand-search]');if(!btn)return;aoResetProductBatch();const brand=btn.dataset.brandSearch;query='';$('#search').value='';category='All';brandFilter=brand;conditionFilter='All';priceFilter='all';const select=$('#brandFilter');if(select&&!Array.from(select.options).some(o=>aoBrandKey(o.value)===aoBrandKey(brand)))select.add(new Option(brand,brand));if(select)select.value=brand;$('#conditionFilter').value='All';$('#priceFilter').value='all';$$('#filters .chip[data-cat]').forEach(b=>b.classList.toggle('active',b.dataset.cat==='All'));renderProducts();$('#shop').scrollIntoView({behavior:'smooth',block:'start'});});
+document.addEventListener('click',e=>{const btn=e.target.closest('#featuredBrandRail [data-brand-search]');if(!btn)return;const brand=String(btn.dataset.brandSearch||'').trim();if(!brand)return;e.preventDefault();e.stopPropagation();aoApplyBrandSelection(brand,{scroll:true});});
 $$('[data-collection]').forEach(btn=>btn.addEventListener('click',()=>{aoResetProductBatch();const mode=btn.dataset.collection;category='All';query='';brandFilter='All';conditionFilter='All';priceFilter='all';sort='featured';$('#search').value='';$('#brandFilter').value='All';$('#conditionFilter').value='All';$('#priceFilter').value='all';$('#sort').value='featured';if(mode==='new')category='New';if(mode==='under100')category='Under $100';if(mode==='archive'){conditionFilter='Excellent';$('#conditionFilter').value='Excellent';}$$('#filters .chip[data-cat]').forEach(b=>b.classList.toggle('active',b.dataset.cat===category));if(mode==='wanted'){const pager=$('#aoProductPagination');if(pager){pager.hidden=true;pager.innerHTML='';}const wanted=products.filter(p=>/trending|bestseller|iconic|just dropped|curated/i.test((p.tag||'')+' '+p.name));$('#resultCount').textContent=`${wanted.length} most-wanted picks`;$('#noResults').classList.toggle('hide',wanted.length>0);$('#products').innerHTML=wanted.map(p=>`<article class="product" tabindex="0" role="button" aria-label="View ${safe(p.name)}" data-open="${safe(p.id)}"><div class="product-image"><img src="${safe(p.image)}" alt="${safe(p.name)}" loading="lazy"><span class="pill">${safe(p.tag||p.category)}</span>${aoCustomerWishlistControl(p)}</div><div class="product-meta"><div class="brand">${safe(p.brand)} ${safe(p.category)}</div><div class="product-title">${safe(p.name)}</div><div class="product-sub">${safe(p.condition)} ${safe(p.seller)}</div><div class="price-row"><span class="price">${money(p.price)}</span><span class="condition">${safe(p.size)}</span></div></div></article>`).join('');updateCounts();}else renderProducts();$('#shop').scrollIntoView({behavior:'smooth',block:'start'});}));
 $$('[data-release-browse]').forEach(btn=>btn.addEventListener('click',()=>setCategory('Sneakers')));$$('[data-release-category]').forEach(btn=>btn.addEventListener('click',()=>setCategory(btn.dataset.releaseCategory)));
 $$('[data-editorial]').forEach(btn=>btn.addEventListener('click',()=>{const pages={style:['The AO style guide','<p>Build a versatile rotation with one statement piece, everyday staples and a finishing accessory. Choose colours that work together, balance proportions, and let one item lead the outfit.</p><h3>Start with the foundation</h3><ul><li>Pick sneakers or a jacket as the anchor.</li><li>Add a neutral tee or hoodie for easy layering.</li><li>Finish with a bag, cap or understated jewellery.</li></ul>'],care:['Product care & condition','<p>Read each listing carefully before purchase. Product condition labels are seller-entered and are not independently verified unless stated.</p><h3>Keep your pieces looking their best</h3><ul><li>Follow the care label on apparel.</li><li>Store footwear in a cool, dry place.</li><li>Use suitable materials and cleaning products for each item.</li></ul><p>A production marketplace should inspect listings and clearly disclose defects, authenticity checks and return terms.</p>'],seller:['Sell with Ajay Outfits','<p>Have a piece someone else will love? Prepare clear photos, an accurate description, size, condition and price. Seller applications are reviewed before selling access is confirmed.</p>']};const page=pages[btn.dataset.editorial];if(page)showInfo(page[0],page[1]);if(btn.dataset.editorial==='seller')openModal('sellerModal');}));
@@ -8254,7 +8251,7 @@ html[data-theme="dark"] #featuredBrands .brand-logo-item img[data-amiri-logo="1"
  const itemsFor=rail=>[...rail.querySelectorAll(rail.id==='featuredBrandRail'?'.brand-logo-item':'.ao-brand-live-preview-item')];
  const bind=(rail,st)=>{
   rail.style.touchAction='pan-y';rail.style.cursor='grab';
-  rail.addEventListener('pointerdown',e=>{if(e.button!==undefined&&e.button!==0)return;st.dragging=true;st.moved=0;st.lastX=e.clientX;st.lastY=e.clientY;rail.style.cursor='grabbing';try{rail.setPointerCapture(e.pointerId)}catch(_){};});
+  rail.addEventListener('pointerdown',e=>{if(e.button!==undefined&&e.button!==0)return;st.dragging=true;st.moved=0;st.lastX=e.clientX;st.lastY=e.clientY;rail.style.cursor='grabbing';try{const captureTarget=e.target.closest?.('.brand-logo-item,.ao-brand-live-preview-item')||rail;captureTarget.setPointerCapture(e.pointerId)}catch(_){};});
   rail.addEventListener('pointermove',e=>{if(!st.dragging)return;const dx=e.clientX-st.lastX,dy=e.clientY-st.lastY;st.lastX=e.clientX;st.lastY=e.clientY;st.moved+=Math.abs(dx)+Math.abs(dy);st.angle+=(dx+dy*.72)*.009;layout(rail);});
   const release=e=>{if(!st.dragging)return;st.dragging=false;rail.style.cursor='grab';if(st.moved>7){rail.dataset.orbitDragged='1';if(e.cancelable)e.preventDefault();}};
   rail.addEventListener('pointerup',release);rail.addEventListener('pointercancel',release);rail.addEventListener('lostpointercapture',release);
