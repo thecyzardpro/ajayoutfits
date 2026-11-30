@@ -840,7 +840,7 @@ html:not([data-theme]) .hero .hero-tag{background:#fff!important;color:#111318!i
 .ao-section-image-admin{margin:14px 0 22px;padding:16px;border:1px solid var(--line);background:var(--soft);border-radius:12px}
 .ao-section-image-admin h4{margin:0 0 6px;font-size:15px}.ao-section-image-admin p{font-size:12px;color:var(--muted);margin:0 0 12px}
 .ao-image-edit-row{display:grid;grid-template-columns:minmax(130px,1fr) minmax(180px,2fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
-.ao-image-edit-row label{font-size:12px;font-weight:750}.ao-image-edit-row input[type=url]{min-width:0;width:100%}.ao-image-edit-row input[type=file]{max-width:210px;font-size:11px}.ao-image-edit-actions{display:flex;gap:6px;flex-wrap:wrap}
+.ao-image-edit-row label{font-size:12px;font-weight:750}.ao-image-edit-row input[type=url]{min-width:0;width:100%}.ao-image-edit-row input[type=file]{max-width:210px;font-size:11px;cursor:pointer}.ao-image-edit-actions{display:flex;gap:6px;flex-wrap:wrap}.ao-image-upload-status{min-width:0;overflow-wrap:anywhere}.ao-product-loading{padding:14px 4px;text-align:center;color:var(--muted);font-size:12px;letter-spacing:.02em}
 @media(max-width:650px){.ao-image-edit-row{grid-template-columns:1fr}.ao-image-edit-row input[type=file]{max-width:100%}}
 </style>
 
@@ -2336,17 +2336,10 @@ document.documentElement.classList.add('ao-no-local-catalogue');
 const write=(key,val)=>stateStore.setItem('ao_'+key,JSON.stringify(val));
 let products=[],cart=read('cart',[]),wishlist=read('wishlist',[]),profile=read('profile',null),orders=read('orders',[]),sellers=read('sellers',[]),recentlyViewed=read('recentlyViewed',[]),category='All',query='',sort='featured',detailId=null,detailSize='';
 let brandFilter='All',conditionFilter='All',priceFilter='all';
-let aoProductVisibleLimit=48,aoProductFilterSignature='',aoProductPagerObserver=null,aoProductPagerAutoLoading=false;
-function aoResetProductBatch(){aoProductVisibleLimit=48;}
-function aoWatchProductPager(pager,remaining){
- if(!pager||remaining<=0||!('IntersectionObserver'in window))return;
- if(!aoProductPagerObserver)aoProductPagerObserver=new IntersectionObserver(entries=>{
-  const entry=entries[0];if(!entry?.isIntersecting||aoProductPagerAutoLoading)return;
-  aoProductPagerAutoLoading=true;
-  requestAnimationFrame(()=>{aoProductVisibleLimit+=24;renderProducts();aoProductPagerAutoLoading=false;});
- },{rootMargin:'700px 0px'});
- aoProductPagerObserver.unobserve(pager);aoProductPagerObserver.observe(pager);
-}
+let aoProductVisibleLimit=50,aoProductFilterSignature='',aoProductPagerObserver=null,aoProductPagerAutoLoading=false;
+// The full Supabase catalogue hydrates behind the splash; customers browse it in batches of 50.
+let aoCataloguePaging=false;
+function aoResetProductBatch(){aoProductVisibleLimit=50;}
 function saveRecent(id){recentlyViewed=[id,...recentlyViewed.filter(x=>x!==id)].slice(0,8);write('recentlyViewed',recentlyViewed);renderRecentlyViewed();if(typeof aoQueueCustomerShoppingSave==='function')aoQueueCustomerShoppingSave()}
 function renderRecentlyViewed(){const items=recentlyViewed.map(productById).filter(Boolean);$('#recentSection').classList.toggle('hide',!items.length);$('#recentProducts').innerHTML=items.map(p=>`<article class="product" tabindex="0" role="button" aria-label="View ${safe(p.name)}" data-open="${safe(p.id)}"><div class="product-image"><img src="${safe(p.image)}" alt="${safe(p.name)}" loading="lazy"><span class="pill">Recently viewed</span></div><div class="product-meta"><div class="brand">${safe(p.brand)}</div><div class="product-title">${safe(p.name)}</div><div class="price-row"><span class="price">${money(p.price)}</span></div></div></article>`).join('')}
 function aoCatalogueBrands(){
@@ -2775,8 +2768,8 @@ async function aoHydrateAjayDataFromSupabaseOnce(){
   window.__aoHomepageImagesCloudLoadError=String(err?.message||err);
   console.warn('[Homepage images] Admin settings request failed:',err?.message||err);
  });
- // Fetch the catalogue in pages: the first 48 records render quickly, then every
- // remaining page is fetched in the background until Supabase returns no more rows.
+ // Fetch the complete catalogue in pages while the splash remains visible.
+ // The customer sees the first 50 only after the full catalogue is ready.
  const AO_PRODUCT_PAGE_SIZE=48;
  const productRequest=aoRetryCloudRead(()=>db.from('ao_products').select('id,data',{count:'exact'}).order('id',{ascending:true}).range(0,AO_PRODUCT_PAGE_SIZE-1));
  async function aoLoadRemainingStoreProducts(firstRows,exactCount){
@@ -2813,6 +2806,7 @@ async function aoHydrateAjayDataFromSupabaseOnce(){
    await new Promise(resolve=>setTimeout(resolve,40));
   }
   products=[...byId.values()];
+  aoCataloguePaging=false;
   write('products',products);
   aoLastSyncedProducts=new Map(products.filter(p=>p&&p.id!=null).map(p=>[String(p.id),aoRecordFingerprint(p)]));
   window.__aoBrandCatalogueComplete=true;
@@ -2854,6 +2848,7 @@ async function aoHydrateAjayDataFromSupabaseOnce(){
   aoProductsCloudReadable=true;
   window.__aoBrandCatalogueComplete=false;
   const rows=pr?.data||[];
+  aoCataloguePaging=rows.length>=AO_PRODUCT_PAGE_SIZE||Number(pr?.count||0)>rows.length;
   // The dedicated homepage settings request owns the authoritative image state.
   // Use the full catalogue row only as a fallback if that request has not resolved.
   const homepageSettingsRow=rows.find(r=>String(r.id)===HOMEPAGE_SETTINGS_ID);
@@ -2877,7 +2872,7 @@ async function aoHydrateAjayDataFromSupabaseOnce(){
   document.documentElement.classList.remove('ao-cloud-hydrating','ao-no-local-catalogue');
  };
  // Product data is applied as soon as its request completes; it does not block startup.
- const productHydration=productRequest.then(async pr=>{applyProductResult(pr);if(!pr?.error){try{await aoLoadRemainingStoreProducts(pr?.data||[],pr?.count??null);}catch(err){window.__aoBrandCatalogueComplete=true;aoFeaturedBrandRenderSignature='';refreshBrandOptions();await aoPreloadFeaturedBrandLogos();console.error('[Products] Remaining catalogue pages could not be fully loaded:',err?.message||err);}}}).catch(err=>{products=[];window.__aoBrandCatalogueComplete=true;renderProducts();renderFeaturedBrands();const empty=$('#noResults');if(empty){empty.textContent='The live catalogue is temporarily unavailable. Please try again shortly.';empty.classList.remove('hide')}document.documentElement.classList.add('ao-no-local-catalogue');console.warn('[Products] Cloud catalogue hydration failed; cached/default products were suppressed:',err?.message||err);});
+ const productHydration=productRequest.then(async pr=>{applyProductResult(pr);if(!pr?.error){try{await aoLoadRemainingStoreProducts(pr?.data||[],pr?.count??null);}catch(err){aoCataloguePaging=false;window.__aoBrandCatalogueComplete=true;aoFeaturedBrandRenderSignature='';refreshBrandOptions();renderProducts();await aoPreloadFeaturedBrandLogos();console.error('[Products] Remaining catalogue pages could not be fully loaded:',err?.message||err);}}}).catch(err=>{aoCataloguePaging=false;products=[];window.__aoBrandCatalogueComplete=true;renderProducts();renderFeaturedBrands();const empty=$('#noResults');if(empty){empty.textContent='The live catalogue is temporarily unavailable. Please try again shortly.';empty.classList.remove('hide')}document.documentElement.classList.add('ao-no-local-catalogue');console.warn('[Products] Cloud catalogue hydration failed; cached/default products were suppressed:',err?.message||err);});
  // Orders and seller data hydrate independently and cannot hold up the storefront.
  const privateHydration=Promise.all([orderRequest,sellerRequest]).then(([or,sr])=>{
   if(or.skipped){/* Guest storefront: wait for sign-in before private order reads. */}
@@ -2982,7 +2977,8 @@ function aoCustomerWishlistControl(p){
  if(aoIsStaff())return '';
  return `<button class="heart ${wishlist.includes(p.id)?'saved':''}" data-wish="${safe(p.id)}" aria-label="Save ${safe(p.name)}">${'<svg class="ao-ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.8a5.4 5.4 0 0 0-7.6 0L12 6l-1.2-1.2a5.4 5.4 0 0 0-7.6 7.6l1.2 1.2L12 21l7.6-7.4 1.2-1.2a5.4 5.4 0 0 0 0-7.6Z" '+(wishlist.includes(p.id)?'fill="currentColor"':'fill="none"')+' /></svg>'}</button>`;
 }
-function renderProducts(){const filterSignature=[category,query,sort,brandFilter,conditionFilter,priceFilter].join('|');if(filterSignature!==aoProductFilterSignature){aoProductFilterSignature=filterSignature;aoProductVisibleLimit=48;}let list=products.filter(p=>(category==='All'||category==='New'&&p.isNew||category==='Under $100'&&p.price<100||p.category===category)&&(`${p.name} ${p.brand} ${p.category} ${p.seller} ${p.tag||''}`.toLowerCase().includes(query.toLowerCase()))&&(brandFilter==='All'||aoBrandKey(p.brand)===aoBrandKey(brandFilter))&&(conditionFilter==='All'||p.condition===conditionFilter)&&aoMatchesPriceFilter(p));if(sort==='low')list.sort((a,b)=>a.price-b.price);if(sort==='high')list.sort((a,b)=>b.price-a.price);if(sort==='name')list.sort((a,b)=>a.name.localeCompare(b.name));if(sort==='new')list.sort((a,b)=>Number(!!b.isNew)-Number(!!a.isNew));$('#resultCount').textContent=`Showing ${Math.min(aoProductVisibleLimit,list.length).toLocaleString()} of ${list.length.toLocaleString()} ${list.length===1?'piece':'pieces'}${query?' for “'+query+'”':''}`;$('#noResults').classList.toggle('hide',list.length>0);const total=list.length,shownList=list.slice(0,aoProductVisibleLimit),shown=shownList.length,remaining=Math.max(0,total-shown);$('#products').innerHTML=shownList.map((p,i)=>`<article class="product" tabindex="0" role="button" aria-label="View ${safe(p.name)}" data-open="${safe(p.id)}"><div class="product-image"><img src="${safe(p.image)}" alt="${safe(p.name)}" loading="${i<(window.matchMedia('(max-width: 620px)').matches?4:8)?'eager':'lazy'}" ${i<2?'fetchpriority="high"':''} decoding="async" onerror="this.hidden=true;this.closest('.product-image')?.classList.add('ao-image-unavailable')"><span class="pill">${safe(p.tag||p.category)}</span>${aoCustomerWishlistControl(p)}</div><div class="product-meta"><div class="brand">${safe(p.brand)} ${safe(p.category)}</div><div class="product-title">${safe(p.name)}</div><div class="product-sub">${safe(p.condition)} ${safe(p.seller)}</div><div class="ao-stock-line">${aoProductStockMarkup(p)}</div><div class="price-row"><span class="price">${money(p.price)}</span><span class="condition">${safe(p.size)}</span></div></div></article>`).join('');const pager=$('#aoProductPagination');if(pager){pager.hidden=remaining===0;pager.innerHTML=remaining>0?'<a class="ao-product-more" href="#shop" data-ao-products-more aria-label="Show next products. '+remaining+' remaining"><span class="ao-product-more-copy"><span class="ao-product-more-kicker">KEEP DISCOVERING</span><strong>See more pieces <span aria-hidden="true">↗</span></strong><small>Showing '+shown.toLocaleString()+' of '+total.toLocaleString()+' '+remaining.toLocaleString()+' more to explore</small></span><span class="ao-product-more-progress" aria-hidden="true"><span style="width:'+Math.min(100,shown/total*100)+'%"></span></span></a>':'';if(aoProductPagerObserver&&pager)aoProductPagerObserver.unobserve(pager);}updateCounts()}
+function renderProducts(){const filterSignature=[category,query,sort,brandFilter,conditionFilter,priceFilter].join('|');if(filterSignature!==aoProductFilterSignature){aoProductFilterSignature=filterSignature;aoProductVisibleLimit=50;}let list=products.filter(p=>(category==='All'||category==='New'&&p.isNew||category==='Under $100'&&p.price<100||p.category===category)&&(`${p.name} ${p.brand} ${p.category} ${p.seller} ${p.tag||''}`.toLowerCase().includes(query.toLowerCase()))&&(brandFilter==='All'||aoBrandKey(p.brand)===aoBrandKey(brandFilter))&&(conditionFilter==='All'||p.condition===conditionFilter)&&aoMatchesPriceFilter(p));if(sort==='low')list.sort((a,b)=>a.price-b.price);if(sort==='high')list.sort((a,b)=>b.price-a.price);if(sort==='name')list.sort((a,b)=>a.name.localeCompare(b.name));if(sort==='new')list.sort((a,b)=>Number(!!b.isNew)-Number(!!a.isNew));const total=list.length,shownList=list.slice(0,aoProductVisibleLimit),shown=shownList.length,remaining=Math.max(0,total-shown);$('#resultCount').textContent=`Showing ${shown.toLocaleString()} of ${total.toLocaleString()} ${total===1?'piece':'pieces'}${query?' for “'+query+'”':''}`;$('#noResults').classList.toggle('hide',list.length>0);$('#products').innerHTML=shownList.map((p,i)=>`<article class="product" tabindex="0" role="button" aria-label="View ${safe(p.name)}" data-open="${safe(p.id)}"><div class="product-image"><img src="${safe(p.image)}" alt="${safe(p.name)}" loading="${i<(window.matchMedia('(max-width: 620px)').matches?4:8)?'eager':'lazy'}" ${i<2?'fetchpriority="high"':''} decoding="async" onerror="this.hidden=true;this.closest('.product-image')?.classList.add('ao-image-unavailable')"><span class="pill">${safe(p.tag||p.category)}</span>${aoCustomerWishlistControl(p)}</div><div class="product-meta"><div class="brand">${safe(p.brand)} ${safe(p.category)}</div><div class="product-title">${safe(p.name)}</div><div class="product-sub">${safe(p.condition)} ${safe(p.seller)}</div><div class="ao-stock-line">${aoProductStockMarkup(p)}</div><div class="price-row"><span class="price">${money(p.price)}</span><span class="condition">${safe(p.size)}</span></div></div></article>`).join('');const pager=$('#aoProductPagination');if(pager){pager.hidden=remaining<=0;pager.innerHTML=remaining>0?`<button type="button" class="ao-product-more" data-ao-product-more><span class="ao-product-more-copy"><span class="ao-product-more-kicker">${remaining.toLocaleString()} MORE PIECES</span><strong>See more pieces <span aria-hidden="true">↗</span></strong><small>Showing ${shown.toLocaleString()} of ${total.toLocaleString()} pieces</small></span><span class="ao-product-more-progress"><span style="width:${Math.round(shown/Math.max(total,1)*100)}%"></span></span></button>`:'';}if(aoProductPagerObserver&&pager)aoProductPagerObserver.unobserve(pager);updateCounts()}
+document.addEventListener('click',event=>{const button=event.target.closest('[data-ao-product-more]');if(!button)return;const before=aoProductVisibleLimit;aoProductVisibleLimit+=50;renderProducts();const firstNew=document.querySelectorAll('#products .product')[before];if(firstNew)firstNew.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});});
 function setCategory(cat,options={}){
   category=cat;
   /* A category change starts a clean, predictable product view. Clear stale search and filters so switching back to All never leaves the grid empty because of an unrelated previous filter. */
@@ -3933,7 +3929,7 @@ $$('[data-collection]').forEach(btn=>btn.addEventListener('click',()=>{aoResetPr
 $$('[data-release-browse]').forEach(btn=>btn.addEventListener('click',()=>setCategory('Sneakers')));$$('[data-release-category]').forEach(btn=>btn.addEventListener('click',()=>setCategory(btn.dataset.releaseCategory)));
 $$('[data-editorial]').forEach(btn=>btn.addEventListener('click',()=>{const pages={style:['The AO style guide','<p>Build a versatile rotation with one statement piece, everyday staples and a finishing accessory. Choose colours that work together, balance proportions, and let one item lead the outfit.</p><h3>Start with the foundation</h3><ul><li>Pick sneakers or a jacket as the anchor.</li><li>Add a neutral tee or hoodie for easy layering.</li><li>Finish with a bag, cap or understated jewellery.</li></ul>'],care:['Product care & condition','<p>Read each listing carefully before purchase. Product condition labels are seller-entered and are not independently verified unless stated.</p><h3>Keep your pieces looking their best</h3><ul><li>Follow the care label on apparel.</li><li>Store footwear in a cool, dry place.</li><li>Use suitable materials and cleaning products for each item.</li></ul><p>A production marketplace should inspect listings and clearly disclose defects, authenticity checks and return terms.</p>'],seller:['Sell with Ajay Outfits','<p>Have a piece someone else will love? Prepare clear photos, an accurate description, size, condition and price. Seller applications are reviewed before selling access is confirmed.</p>']};const page=pages[btn.dataset.editorial];if(page)showInfo(page[0],page[1]);if(btn.dataset.editorial==='seller')openModal('sellerModal');}));
 
-document.addEventListener('click',e=>{const more=e.target.closest('[data-ao-products-more]');if(!more)return;e.preventDefault();const before=aoProductVisibleLimit;aoProductVisibleLimit+=24;renderProducts();const firstNew=$('#products .product')[before];if(firstNew)firstNew.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});});
+
 $('#year').textContent=new Date().getFullYear();refreshBrandOptions();refreshCategoryOptions();renderProducts();renderRecentlyViewed();updateCounts();updateAdmin();hideSearchSuggestions();
 
 // Restore the Admin-published catalogue and homepage image settings as early as possible.
@@ -3967,7 +3963,6 @@ window.__aoStorefrontHydrationPromise=(async()=>{
   function dismiss(){
     if (dismissed || !hydrationDone || !minimumTimeDone) return;
     dismissed = true;
-    if (failSafe) window.clearTimeout(failSafe);
     splash.setAttribute('aria-busy','false');
     splash.setAttribute('aria-label','Ajay Outfits is ready');
     splash.classList.add('ao-splash-hide');
@@ -3993,13 +3988,7 @@ window.__aoStorefrontHydrationPromise=(async()=>{
     dismiss();
   }, 1250);
 
-  // Never leave the opening screen blocking the storefront if cloud startup stalls.
-  failSafe = window.setTimeout(function(){
-    // Emergency escape only for a stalled/unreachable cloud; normal startup waits
-    // for every catalogue page and the featured brand logo decode barrier.
-    hydrationDone = true;
-    dismiss();
-  }, 30000);
+  // Keep the splash visible until the complete live catalogue hydration finishes.
 })();
 </script>
 
@@ -4154,11 +4143,21 @@ html:not([data-theme]) .toast,html[data-theme="light"] .toast{background:#17191d
  function productFor(spec,index){if(spec.hero||typeof products==='undefined'||!products.length)return null;return products.find(p=>spec.match.some(m=>String(p.category||'').toLowerCase().includes(m.toLowerCase())||String(p.name||'').toLowerCase().includes(m.toLowerCase())))||products[index%products.length]||null}
  function imageFor(spec,index){return saved[spec.id]||(!spec.hero?((productFor(spec,index)||{}).image)||'':'')}
  function applyImages(){slotSpecs.forEach((spec,i)=>{const card=$q(spec.selector);if(!card)return;const url=imageFor(spec,i);if(spec.hero){const heroImg=$q(':scope > img',card);if(heroImg){heroImg.onerror=()=>{heroImg.hidden=true;heroImg.dataset.aoImageUnavailable='true'};heroImg.onload=()=>{heroImg.hidden=false;delete heroImg.dataset.aoImageUnavailable};if(!url){heroImg.hidden=true;heroImg.removeAttribute('src');return}if((heroImg.getAttribute('src')||'')!==url){heroImg.hidden=true;heroImg.setAttribute('src',url)}else if(heroImg.complete&&heroImg.naturalWidth>0){heroImg.hidden=false}}return;}let img=$q(':scope > .ao-section-image',card);if(!url){if(img)img.remove();return}if(!img){img=document.createElement('img');img.className='ao-section-image';img.alt='';img.decoding='async';img.setAttribute('aria-hidden','true');card.prepend(img)}img.loading='eager';img.decoding='async';try{img.fetchPriority=spec.id==='edit-just-dropped'||spec.id==='release-classics'?'high':'auto'}catch(_){}img.onerror=()=>{img.hidden=true;img.dataset.aoImageUnavailable='true'};img.onload=()=>{img.hidden=false;delete img.dataset.aoImageUnavailable};if((img.getAttribute('src')||'')!==url){img.hidden=true;img.setAttribute('src',url)}else if(img.complete&&img.naturalWidth>0){img.hidden=false}})}
- function renderEditor(){const adminList=$q('#adminList');if(!adminList)return;let panel=$q('#aoSectionImageAdmin');if(!panel){panel=document.createElement('section');panel.id='aoSectionImageAdmin';panel.className='ao-section-image-admin';adminList.parentNode.insertBefore(panel,adminList.nextSibling)}
- panel.innerHTML='<h4>Homepage image management</h4><p>Manage the main homepage hero, collection cards and release cards. Add a public image URL or upload a PNG, JPG or WEBP file. Uploaded images are stored securely in Supabase Storage and shared across the storefront.</p>'+slotSpecs.map((sp,i)=>`<div class="ao-image-edit-row" data-image-row="${sp.id}"><label for="ao-url-${sp.id}">${sp.label}</label><input id="ao-url-${sp.id}" type="url" placeholder="Public image URL (optional)" value="${escapeAttr(saved[sp.id]||'')}"><div class="ao-image-edit-actions"><input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload image for ${sp.label}"><button class="chip" type="button" data-save-section-image="${sp.id}">Save image</button><button class="chip" type="button" data-clear-section-image="${sp.id}">${sp.hero?'Use default image':'Use product image'}</button></div></div>`).join('');
+ function renderEditor(){
+  const adminList=$q('#adminList');if(!adminList)return;
+  let panel=$q('#aoSectionImageAdmin');
+  if(!panel){panel=document.createElement('section');panel.id='aoSectionImageAdmin';panel.className='ao-section-image-admin';adminList.parentNode.insertBefore(panel,adminList.nextSibling)}
+  // Do not replace the editor DOM during Admin refreshes. Rebuilding innerHTML
+  // while the native chooser is open detaches the input and loses its selected File.
+  const rowsReady=slotSpecs.every(sp=>$q('[data-image-row="'+sp.id+'"]',panel));
+  if(!rowsReady){
+   panel.innerHTML='<h4>Homepage image management</h4><p>Manage the main homepage hero, collection cards and release cards. Add a public image URL or upload a PNG, JPG or WEBP file. Uploaded images are stored securely in Supabase Storage and shared across the storefront.</p>'+slotSpecs.map(sp=>`<div class="ao-image-edit-row" data-image-row="${sp.id}"><label for="ao-url-${sp.id}">${sp.label}</label><input id="ao-url-${sp.id}" type="url" placeholder="Public image URL (optional)" value="${escapeAttr(saved[sp.id]||'')}"><div class="ao-image-edit-actions"><input type="file" data-ao-homepage-image-file accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" aria-label="Upload image for ${sp.label}"><button class="chip" type="button" data-save-section-image="${sp.id}">Save image</button><button class="chip" type="button" data-clear-section-image="${sp.id}">${sp.hero?'Use default image':'Use product image'}</button></div></div>`).join('');
+  }else{
+   slotSpecs.forEach(sp=>{const field=$q('#ao-url-'+sp.id,panel);if(field&&document.activeElement!==field)field.value=saved[sp.id]||''});
+  }
  }
  function escapeAttr(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
- function compressFile(file){return new Promise((resolve,reject)=>{if(!file)return resolve('');if(!/^image\/(png|jpeg|webp)$/.test(file.type))return reject(new Error('Choose a PNG, JPG or WEBP image.'));if(file.size>8*1024*1024)return reject(new Error('Please choose an image under 8 MB.'));const reader=new FileReader();reader.onerror=()=>reject(new Error('Could not read image.'));reader.onload=()=>{const img=new Image();img.onerror=()=>reject(new Error('Invalid image file.'));img.onload=()=>{const max=1400,scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=c.getContext('2d');if(!ctx)return reject(new Error('Image processing is not supported in this browser.'));ctx.drawImage(img,0,0,c.width,c.height);c.toBlob(blob=>blob?resolve(blob):reject(new Error('Could not optimize this image.')),'image/jpeg',.84)};img.src=String(reader.result||'')};reader.readAsDataURL(file)})}
+ function compressFile(file){return new Promise((resolve,reject)=>{if(!file)return resolve('');const detectedType=String(file.type||'').toLowerCase(),extension=String(file.name||'').split('.').pop().toLowerCase();if(!(/^image\/(png|jpeg|webp)$/.test(detectedType)||(!detectedType&&['png','jpg','jpeg','webp'].includes(extension))||detectedType==='image/jpg'))return reject(new Error('Choose a PNG, JPG or WEBP image.'));if(file.size>8*1024*1024)return reject(new Error('Please choose an image under 8 MB.'));const reader=new FileReader();reader.onerror=()=>reject(new Error('Could not read image.'));reader.onload=()=>{const img=new Image();img.onerror=()=>reject(new Error('Invalid image file.'));img.onload=()=>{const max=1400,scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=c.getContext('2d');if(!ctx)return reject(new Error('Image processing is not supported in this browser.'));ctx.drawImage(img,0,0,c.width,c.height);c.toBlob(blob=>blob?resolve(blob):reject(new Error('Could not optimize this image.')),'image/jpeg',.84)};img.src=String(reader.result||'')};reader.readAsDataURL(file)})}
  async function saveCloudSettings(next){
   const db=window.ajaySupabase;if(!db)throw new Error('Cloud connection is not ready. Please sign in again and retry.');
   try{await window.aoLoadRole?.()}catch(_){}
@@ -4182,35 +4181,40 @@ html:not([data-theme]) .toast,html[data-theme="light"] .toast{background:#17191d
  async function uploadBlob(blob,id){const db=window.ajaySupabase;if(!db)throw new Error('Cloud connection is not ready. Please sign in again and retry.');const {data:{user},error:userError}=await db.auth.getUser();if(userError||!user?.id)throw new Error('Your signed-in user could not be verified. Please sign in again.');const bucket=db.storage.from('ao-product-images');const path=`${user.id}/homepage/${id}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.jpg`;const {error}=await bucket.upload(path,blob,{contentType:'image/jpeg',upsert:false,cacheControl:'31536000'});if(error)throw new Error('Image upload failed: '+error.message+'. Check the ao-product-images Storage bucket policies and your account role.');const result=bucket.getPublicUrl(path);const publicUrl=result?.data?.publicUrl;if(!publicUrl)throw new Error('Image uploaded, but Supabase did not return a public image URL. Check the bucket public-access setting.');return publicUrl}
  async function uploadImage(file,id){return uploadBlob(await compressFile(file),id)}
  async function migrateLegacyImages(localImages){if(!localImages||!Object.keys(localImages).length||!(typeof window.aoIsAdmin==='function'&&window.aoIsAdmin()))return;const migrated={};for(const [id,value] of Object.entries(localImages)){if(typeof value==='string'&&/^data:image\//i.test(value)){const blob=await (await fetch(value)).blob();migrated[id]=await uploadBlob(blob,id)}else if(typeof value==='string'&&value.trim())migrated[id]=value}await saveCloudSettings(migrated);if(typeof toast==='function')toast('Previous homepage images have been moved to shared cloud storage')}
- // Selecting a file now starts its upload immediately; Save image remains for public URLs.
- document.addEventListener('change',async e=>{
+ // Stable capture-phase delegation: works even when Admin refreshes rebuild rows.
+ async function handleHomepageImageSelection(e){
   const input=e.target;
-  if(!(input instanceof HTMLInputElement)||input.type!=='file')return;
+  if(!input||input.tagName!=='INPUT'||input.type!=='file'||!input.matches('[data-ao-homepage-image-file]'))return;
   const row=input.closest('[data-image-row]');if(!row||!$q('#aoSectionImageAdmin')?.contains(row))return;
-  const file=input.files?.[0];if(!file)return;
+  const file=input.files&&input.files[0];if(!file)return;
   const id=row.dataset.imageRow,spec=slotSpecs.find(x=>x.id===id);if(!spec)return;
   const saveButton=$q('[data-save-section-image]',row),clearButton=$q('[data-clear-section-image]',row);
-  const label=document.createElement('span');label.className='ao-image-upload-status';label.setAttribute('role','status');label.style.cssText='display:block;flex-basis:100%;font-size:12px;color:var(--muted);margin-top:6px';
-  const oldStatus=$q('.ao-image-upload-status',row);if(oldStatus)oldStatus.remove();
-  input.insertAdjacentElement('afterend',label);
-  const next={...saved};
+  let label=$q('.ao-image-upload-status',row);if(!label){label=document.createElement('span');label.className='ao-image-upload-status';label.setAttribute('role','status');label.style.cssText='display:block;flex-basis:100%;font-size:12px;color:var(--muted);margin-top:6px';row.appendChild(label)}
+  const prior=$q('.ao-image-upload-preview',row);if(prior)prior.remove();
+  const preview=document.createElement('img');preview.className='ao-image-upload-preview';preview.alt='Selected homepage image preview';preview.style.cssText='display:block;max-width:120px;max-height:100px;object-fit:cover;border-radius:6px;margin-top:8px';
+  const previewUrl=URL.createObjectURL(file);preview.src=previewUrl;preview.onload=()=>URL.revokeObjectURL(previewUrl);preview.onerror=()=>{preview.remove();URL.revokeObjectURL(previewUrl)};label.insertAdjacentElement('afterend',preview);
+  label.textContent='Selected: '+file.name+' · '+Math.max(1,Math.round(file.size/1024))+' KB';label.style.color='var(--muted)';
+  const type=String(file.type||'').toLowerCase(),ext=String(file.name||'').split('.').pop().toLowerCase();
+  if(!(/^image\/(png|jpeg|webp)$/.test(type)||type==='image/jpg'||(!type&&['png','jpg','jpeg','webp'].includes(ext)))){label.textContent='Unsupported file. Choose PNG, JPG or WEBP.';label.style.color='var(--danger,#b42318)';input.value='';return}
+  if(file.size>8*1024*1024){label.textContent='Image is too large. Choose a file under 8 MB.';label.style.color='var(--danger,#b42318)';input.value='';return}
   input.disabled=true;if(saveButton)saveButton.disabled=true;if(clearButton)clearButton.disabled=true;
   try{
-   label.textContent='Uploading image…';
-   next[id]=await uploadImage(file,id);
-   label.textContent='Saving homepage image…';
+   label.textContent='Image selected — preparing upload…';
+   const publicUrl=await uploadImage(file,id);
+   label.textContent='Image uploaded — saving homepage settings…';
+   const next={...saved,[id]:publicUrl};
    await saveCloudSettings(next);
+   input.value='';
    if(typeof toast==='function')toast('Homepage image uploaded and saved successfully');
   }catch(err){
    console.error('[Homepage images] File selection upload failed:',err);
-   label.textContent=err?.message||'Could not upload image. Please try again.';
-   label.style.color='var(--danger,#b42318)';
+   label.textContent='Upload failed: '+(err?.message||'Please try again.');label.style.color='var(--danger,#b42318)';
    if(typeof toast==='function')toast(err?.message||'Could not upload homepage image');
+  }finally{
    input.disabled=false;if(saveButton)saveButton.disabled=false;if(clearButton)clearButton.disabled=false;
-   return;
   }
-  // renderEditor() runs after a successful save and refreshes the selected-file control.
- });
+ }
+ document.addEventListener('change',handleHomepageImageSelection,true);
  document.addEventListener('click',async e=>{const save=e.target.closest('[data-save-section-image]');const clear=e.target.closest('[data-clear-section-image]');if(!save&&!clear)return;const id=(save||clear).dataset[save?'saveSectionImage':'clearSectionImage'];const spec=slotSpecs.find(x=>x.id===id);if(!spec)return;const row=$q(`[data-image-row="${id}"]`);const button=save||clear;if(button.disabled)return;button.disabled=true;const oldLabel=button.textContent;button.textContent=clear?'Updating…':'Saving…';try{const next={...saved};if(clear){delete next[id];await saveCloudSettings(next);if(typeof toast==='function')toast(spec.hero?'Homepage hero image reset to default':'Homepage image reset to matching catalogue product')}else{const url=$q('input[type="url"]',row).value.trim();const file=$q('input[type="file"]',row).files?.[0];if(file)next[id]=await uploadImage(file,id);else if(url){let parsed;try{parsed=new URL(url)}catch(_){throw new Error('Enter a valid public image URL or choose an image file.')}if(!['http:','https:'].includes(parsed.protocol))throw new Error('Image URL must start with https:// or http://');next[id]=url}else delete next[id];await saveCloudSettings(next);if(typeof toast==='function')toast('Homepage image saved and shared with all visitors')} }catch(err){console.error('[Homepage images]',err);if(typeof toast==='function')toast(err.message||'Could not save homepage image');else alert(err.message)}finally{button.disabled=false;button.textContent=oldLabel}});
  window.addEventListener('ao:homepage-images-cloud-loaded',e=>{const remote=e.detail?.images;if(remote&&typeof remote==='object'){saved={...remote};try{stateStore.setItem('ao_sectionImages',JSON.stringify(saved))}catch(_){}applyImages();renderEditor();if(document.documentElement.dataset.aoHomepageImagesCloudResolved==='true')document.documentElement.classList.remove('ao-admin-images-pending')}});
  // Re-render image editor whenever Admin opens or catalogue updates; wrap existing admin refresh without changing its behaviour.
@@ -8231,16 +8235,16 @@ html[data-theme="dark"] #featuredBrands .brand-logo-item img[data-amiri-logo="1"
 .ao-fashion-orbit:before,.ao-fashion-orbit:after{content:"";position:absolute;left:50%;top:50%;width:calc(var(--orbit-radius)*2);height:calc(var(--orbit-radius)*2);border:1px solid color-mix(in srgb,var(--line) 72%,transparent);border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
 .ao-fashion-orbit:after{width:calc(var(--orbit-radius)*1.48);height:calc(var(--orbit-radius)*1.48);border-style:dashed;opacity:.55}
 .ao-fashion-orbit:before{box-shadow:0 0 0 18px color-mix(in srgb,var(--panel) 35%,transparent),0 0 0 19px color-mix(in srgb,var(--line) 35%,transparent)}
-.ao-fashion-orbit .brand-logo-item,.ao-fashion-orbit .ao-brand-live-preview-item{position:absolute!important;display:flex!important;align-items:center;justify-content:center;width:clamp(82px,10vw,116px)!important;height:clamp(54px,6vw,70px)!important;min-height:0!important;padding:8px 10px!important;border:1px solid color-mix(in srgb,var(--line) 72%,transparent)!important;border-radius:12px!important;background:var(--panel)!important;box-shadow:0 8px 24px rgba(0,0,0,.055)!important;transform:translate(-50%,-50%);transition:left .45s ease,top .45s ease,transform .2s ease,box-shadow .2s ease,border-color .2s ease;z-index:2}
-.ao-fashion-orbit .brand-logo-item:hover,.ao-fashion-orbit .ao-brand-live-preview-item:hover{opacity:1;transform:translate(-50%,-50%) scale(1.055);box-shadow:0 12px 30px rgba(0,0,0,.12)!important;border-color:var(--accent)!important;z-index:4}
+.ao-fashion-orbit .brand-logo-item,.ao-fashion-orbit .ao-brand-live-preview-item{position:absolute!important;display:flex!important;align-items:center;justify-content:center;width:clamp(82px,10vw,116px)!important;height:clamp(54px,6vw,70px)!important;min-height:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;appearance:none!important;-webkit-appearance:none!important;transform:translate(-50%,-50%);transition:left .45s ease,top .45s ease,transform .2s ease,opacity .2s ease;z-index:2}
+.ao-fashion-orbit .brand-logo-item:hover,.ao-fashion-orbit .ao-brand-live-preview-item:hover{opacity:1;transform:translate(-50%,-50%) scale(1.055);background:transparent!important;box-shadow:none!important;border:0!important;z-index:4}
 .ao-fashion-orbit .brand-logo-item img,.ao-fashion-orbit .ao-brand-live-preview-item img{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
 .ao-fashion-orbit .brand-logo-item .ao-brand-tint,.ao-fashion-orbit .ao-brand-live-preview-item .ao-brand-tint{width:100%;height:100%;max-width:100%;max-height:100%}
 .ao-fashion-orbit .brand-logo-item:focus-visible{outline:2px solid var(--accent)!important;outline-offset:4px}
 .ao-fashion-orbit .brand-empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted)}
 .ao-fashion-orbit[data-orbit-count="0"]{height:120px!important;min-height:120px!important}
-.ao-fashion-orbit .ao-brand-live-preview-item.is-edited{border-color:var(--accent)!important;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 18%,transparent)!important}
+.ao-fashion-orbit .ao-brand-live-preview-item.is-edited{filter:drop-shadow(0 0 5px color-mix(in srgb,var(--accent) 45%,transparent))!important;border:0!important;box-shadow:none!important}
 .ao-fashion-orbit .ao-brand-live-preview-item button{position:absolute!important;right:2px!important;bottom:1px!important;z-index:3}
-@media(max-width:620px){.ao-fashion-orbit{height:calc(var(--orbit-radius)*2 + 72px)!important;min-height:272px!important;margin-top:10px!important}.ao-fashion-orbit .brand-logo-item,.ao-fashion-orbit .ao-brand-live-preview-item{width:clamp(66px,20vw,78px)!important;height:48px!important;padding:6px!important;border-radius:9px!important}.ao-fashion-orbit:before{box-shadow:0 0 0 10px color-mix(in srgb,var(--panel) 35%,transparent),0 0 0 11px color-mix(in srgb,var(--line) 35%,transparent)}}
+@media(max-width:620px){.ao-fashion-orbit{height:calc(var(--orbit-radius)*2 + 72px)!important;min-height:272px!important;margin-top:10px!important}.ao-fashion-orbit .brand-logo-item,.ao-fashion-orbit .ao-brand-live-preview-item{width:clamp(66px,20vw,78px)!important;height:48px!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}.ao-fashion-orbit:before{box-shadow:0 0 0 10px color-mix(in srgb,var(--panel) 35%,transparent),0 0 0 11px color-mix(in srgb,var(--line) 35%,transparent)}}
 @media(prefers-reduced-motion:reduce){.ao-fashion-orbit .brand-logo-item,.ao-fashion-orbit .ao-brand-live-preview-item{transition:none!important}}
 .ao-fashion-orbit{cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none}.ao-fashion-orbit:active{cursor:grabbing}
 </style>
