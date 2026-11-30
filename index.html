@@ -2110,6 +2110,11 @@ html[data-theme="light"] #featuredBrands .brand-logo-item img[data-mono-logo="1"
 @media(max-width:620px){#featuredBrands .brand-logo-item img{height:44px;max-height:44px;max-width:100%}}
 </style>
 <style id="ao-brand-display-size-style">#featuredBrands .brand-logo-item img,#featuredBrands .brand-logo-item .ao-brand-tint{transform:scale(var(--ao-brand-scale,1));transform-origin:center;transition:transform .2s ease,opacity .2s ease}#featuredBrands .brand-logo-item:hover .ao-brand-tint{transform:scale(calc(var(--ao-brand-scale,1)*1.045))}#featuredBrands .brand-logo-item:hover img{transform:scale(calc(var(--ao-brand-scale,1)*1.035))}</style>
+
+<style id="ao-default-hero-slogan-white-only">
+/* Only the hero slogan is white in the Default (system) theme. */
+html:not([data-theme]) .hero .hero-copy .hero-slogan{color:#ffffff!important}
+</style>
 </head>
 <body id="top"><div id="ao-splash" class="ao-splash" role="status" aria-live="polite"
      aria-label="Ajay Outfits is preparing your shopping experience" aria-busy="true">
