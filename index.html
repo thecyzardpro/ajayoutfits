@@ -2384,6 +2384,8 @@ window.__aoCloudBrandRegistry=window.__aoCloudBrandRegistry||{};
 function aoIsBrandRegistryRow(row){return String(row?.id||'').startsWith(AO_BRAND_REGISTRY_PREFIX)||row?.data?._aoBrandRegistry===true}
 function aoApplyBrandRegistryRow(row){const d=row?.data||row;if(!d||d._aoBrandRegistry!==true)return;const key=aoBrandKey(d.brandKey||d.brand);const logo=String(d.brandLogo||d.logo||'').trim();if(key&&/^https?:\/\//i.test(logo)){const stamp=row?.updated_at||d.updated_at||'',current=window.__aoCloudBrandRegistry[key];if(!current||String(stamp)>=String(current.updated_at||''))window.__aoCloudBrandRegistry[key]={brand:String(d.brand||key),logo,lightColor:aoSafeLogoColor(d.lightColor,'#171717'),darkColor:aoSafeLogoColor(d.darkColor,'#ffffff'),logoMode:d.logoMode==='original'?'original':'theme',size:Math.max(50,Math.min(600,Number(d.size)||100)),isActive:d.isActive!==false,updated_at:stamp};}}
 function aoSafeLogoColor(value,fallback){return /^#[0-9a-f]{6}$/i.test(String(value||''))?String(value):fallback;}
+// Refresh every brand-logo surface from the latest in-memory Supabase identity.
+function aoRefreshBrandIdentityUI(key){try{aoFeaturedBrandRenderSignature='';if(typeof renderFeaturedBrands==='function')renderFeaturedBrands();if(typeof refreshBrandOptions==='function')refreshBrandOptions();if(typeof renderProducts==='function')renderProducts();if(typeof updateAdmin==='function')updateAdmin();if(typeof renderSellerDashboard==='function')renderSellerDashboard();window.aoRenderBrandManagerList?.('admin');window.aoRenderBrandManagerList?.('seller');document.dispatchEvent(new CustomEvent('ao:brand-identity-updated',{detail:{key:key||''}}));}catch(err){console.warn('[Brands] Immediate UI refresh deferred:',err?.message||err)}}
 async function aoSaveCloudBrandRegistry(brand,logo,lightColor='#171717',darkColor='#ffffff',isActive=true,ownerId='',size=100,logoMode='theme'){ const db=window.ajaySupabase,key=aoBrandKey(brand),url=String(logo||'').trim();if(!db||!key||!/^https?:\/\//i.test(url))throw new Error('A shared brand logo requires a valid Supabase logo URL.');const owner=String(ownerId||'').trim(),id=AO_BRAND_REGISTRY_PREFIX+key+(owner?':'+owner:''),now=new Date().toISOString(),data={id,_aoBrandRegistry:true,brand:String(brand).trim(),brandKey:key,brandLogo:url,lightColor:aoSafeLogoColor(lightColor,'#171717'),darkColor:aoSafeLogoColor(darkColor,'#ffffff'),logoMode:logoMode==='original'?'original':'theme',size:Math.max(50,Math.min(600,Number(size)||100)),isActive:isActive!==false,updated_at:now,...(owner?{sellerUserId:owner}: {})};const {error}=await db.from('ao_products').upsert({id,data,updated_at:now},{onConflict:'id'});if(error)throw new Error('Could not save the shared brand identity in Supabase: '+error.message);window.__aoCloudBrandRegistry[key]={brand:data.brand,logo:url,lightColor:data.lightColor,darkColor:data.darkColor,logoMode:data.logoMode,size:data.size,isActive:data.isActive,updated_at:now};return url;}
 function aoResolveBrandLogo(brand){const key=aoBrandKey(brand);if(!key)return '';const cloud=window.__aoCloudBrandRegistry?.[key]?.logo;if(cloud)return cloud;const match=(Array.isArray(products)?products:[]).find(p=>aoBrandKey(p?.brand)===key&&/^https?:\/\//i.test(String(p?.brandLogo||p?.brand_logo||'')));if(match)return String(match.brandLogo||match.brand_logo);const local=aoReadLocalBrandLogos();const localLogo=local[key]||Object.entries(local).find(([k,v])=>aoBrandKey(k)===key&&/^https?:\/\//i.test(String(v||'')))?.[1];return String(localLogo||aoKnownBrandLogo(brand)||'');}
 const AO_BRAND_ALIAS_KEYS=(()=>{const map={};for(const [canonical,item] of Object.entries(AO_FEATURED_BRAND_LOGOS)){map[aoBrandKey(canonical)]=canonical;(item.aliases||[]).forEach(alias=>map[aoBrandKey(alias)]=canonical)}return map})();
@@ -2404,6 +2406,17 @@ function aoBrandLogoEntries(){
   if(!definition&&!validProductLogo&&!validLocalLogo)return;
   if(!groups.has(key))groups.set(key,{key,brand:definition?.name||rawBrand,logo:validProductLogo||validLocalLogo});
   else if(!groups.get(key).logo&&(validProductLogo||validLocalLogo))groups.get(key).logo=validProductLogo||validLocalLogo;
+ });
+ // Include every explicitly managed/uploaded brand identity, even when its brand
+ // currently has no matching catalogue product. The management list is registry-
+ // backed, so the storefront rail must consume that same registry as its source.
+ Object.entries(window.__aoCloudBrandRegistry||{}).forEach(([registryKey,identity])=>{
+  const key=aoBrandKey(identity?.brandKey||identity?.brand||registryKey);
+  const logo=String(identity?.logo||'').trim();
+  if(!key||identity?.isActive===false||!/^(https?:\/\/|data:image\/)/i.test(logo))return;
+  const existing=groups.get(key);
+  if(existing){existing.logo=logo;existing.brand=identity.brand||existing.brand;}
+  else groups.set(key,{key,brand:identity.brand||registryKey,logo});
  });
  // Keep the curated Shop the brands rail complete: all 15 approved brand assets
  // remain available even when a catalogue page has not yet returned a product.
@@ -2487,7 +2500,7 @@ function aoSubscribeProductBroadcast(){
   const finish=ok=>{if(settled)return;settled=true;resolve(!!ok)};
   aoProductBroadcastChannel=db.channel('ao-products-live-broadcast',{config:{broadcast:{self:false}}})
    .on('broadcast',{event:'product-upserted'},message=>aoApplyRealtimeProduct(message?.payload?.product))
-   .on('broadcast',{event:'brand-identity-updated'},message=>{const identity=message?.payload?.identity;if(!identity?.key)return;window.__aoCloudBrandRegistry[identity.key]={...identity};aoFeaturedBrandRenderSignature='';refreshBrandOptions();renderProducts();try{window.aoRenderBrandManagerList?.('admin');window.aoRenderBrandManagerList?.('seller')}catch(_){}})
+   .on('broadcast',{event:'brand-identity-updated'},message=>{const identity=message?.payload?.identity;if(!identity?.key)return;window.__aoCloudBrandRegistry[identity.key]={...identity};aoRefreshBrandIdentityUI(identity.key)})
    .subscribe(status=>{
     aoProductBroadcastReady=status==='SUBSCRIBED';
     if(aoProductBroadcastReady){if(aoProductBroadcastRetryTimer){clearTimeout(aoProductBroadcastRetryTimer);aoProductBroadcastRetryTimer=null}aoProductBroadcastRetryDelay=3000;console.info('[Products] Live broadcast connected');finish(true)}
@@ -2564,7 +2577,7 @@ async function aoSaveManagedBrandLogo(prefix){
   else{await aoSaveCloudBrandRegistry(name,logo,lightColor,darkColor,true,'',logoSize,logoMode);if(matches.length)await aoAdoptBrandLogoAcrossProducts(name,logo);}
   const registry=aoReadLocalBrandLogos();registry[key]=logo;try{localStorage.setItem('ao_brand_logos_v1',JSON.stringify(registry))}catch(_){console.warn('[Brands] Local convenience cache could not be updated; Supabase remains authoritative')}
   await aoPublishBrandIdentityBroadcast(key);
-  write('products',products);aoFeaturedBrandRenderSignature='';refreshBrandOptions();renderProducts();renderSellerDashboard();updateAdmin();aoRenderBrandManagerList(prefix);
+  write('products',products);aoFeaturedBrandRenderSignature='';aoRefreshBrandIdentityUI(key);
   const preview=document.getElementById(prefix+'BrandManagerPreview');if(preview){preview.innerHTML='<img src="'+safe(logo)+'" alt="'+safe(name)+' logo preview">';preview.hidden=false}if(fileInput)fileInput.value='';toast('Brand logo updated and synced.');
  }catch(err){console.error('[Brands] Logo manager save failed:',err);toast('Brand logo was not saved: '+(err?.message||'Try again'))}
  finally{if(button){button.disabled=false;button.textContent=admin?'Save brand identity':'Save brand logo'}}
@@ -2949,7 +2962,7 @@ function aoSubscribeStoreRealtime(){
    if(payload?.eventType==='DELETE'){
     const removedId=String(payload.old?.id||'');
     if(removedId){products=products.filter(item=>String(item.id)!==removedId);write('products',products);renderProducts();updateCounts();updateAdmin();renderSearchSuggestions();try{renderSellerDashboard()}catch(_){}}
-   }else if(payload?.new?.data){if(aoIsBrandRegistryRow(payload.new)){aoApplyBrandRegistryRow(payload.new);aoFeaturedBrandRenderSignature='';refreshBrandOptions();renderProducts();}else aoApplyRealtimeProduct(payload.new.data)}
+   }else if(payload?.new?.data){if(aoIsBrandRegistryRow(payload.new)){aoApplyBrandRegistryRow(payload.new);aoRefreshBrandIdentityUI(aoBrandKey(payload.new?.data?.brandKey||payload.new?.data?.brand));}else aoApplyRealtimeProduct(payload.new.data)}
    aoQueueLiveHydrate();
   })
   .on('postgres_changes',{event:'*',schema:'public',table:'ao_orders'},()=>aoQueueLiveHydrate())
@@ -8167,7 +8180,7 @@ html[data-theme="dark"] #featuredBrands .brand-logo-item img[data-amiri-logo="1"
  window.aoRenderBrandManagerList=function(prefix){
   const host=$(''+prefix+'BrandManagerList');if(!host)return;
   const map=new Map();
-  const add=(name,extra={})=>{name=String(name||'').trim();const key=aoBrandKey(name);if(!key)return;const id=window.__aoCloudBrandRegistry?.[key]||{};const old=map.get(key)||{};const product=owned(prefix).find(p=>aoBrandKey(p.brand)===key)||{};const logo=String(id.logo||product.brandLogo||product.brand_logo||extra.logo||aoKnownBrandLogo(name)||'').trim();map.set(key,{key,name:id.brand||old.name||name,logo,isActive:id.isActive!==false,lightColor:id.lightColor||product.brandLogoLightColor||'#171717',darkColor:id.darkColor||product.brandLogoDarkColor||'#ffffff',size:id.size||product.brandLogoSize||100});};
+  const add=(name,extra={})=>{name=String(name||'').trim();const key=aoBrandKey(name);if(!key)return;const id=window.__aoCloudBrandRegistry?.[key]||{};const old=map.get(key)||{};const product=owned(prefix).find(p=>aoBrandKey(p.brand)===key)||{};const logo=String(id.logo||product.brandLogo||product.brand_logo||extra.logo||aoKnownBrandLogo(name)||'').trim();map.set(key,{key,name:id.brand||old.name||name,logo,isActive:id.isActive!==false,lightColor:id.lightColor||product.brandLogoLightColor||'#171717',darkColor:id.darkColor||product.brandLogoDarkColor||'#ffffff',size:id.size||product.brandLogoSize||100,logoMode:id.logoMode||product.brandLogoMode||'theme'});};
   owned(prefix).forEach(p=>add(p.brand,{logo:p.brandLogo||p.brand_logo||''}));
   if(prefix==='admin'){
    Object.entries(AO_FEATURED_BRAND_LOGOS||{}).forEach(([name,definition])=>add(name,{logo:definition?.logo||''}));
