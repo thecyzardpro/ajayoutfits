@@ -7993,7 +7993,7 @@ img{height:auto}
  };
  // Scrolling is an intentional dismissal gesture; close immediately, without waiting for an animation.
  window.addEventListener('scroll',closeMenu,{passive:true});
- // Intentionally no touchmove auto-close: preserve native touch scrolling on Android.
+ window.addEventListener('touchmove',()=>{if(nav?.classList.contains('mobile-open'))closeMenu()},{passive:true});
  // Remove decorative trailing arrows from action labels, including the product pagination link.
  const arrow=/[\s\u00a0]*(?:↗︎?|↘︎?|→|←|➜|➝|➤|⟶|⇢|›|»)[\s\u00a0]*$/u;
  const clean=el=>{
@@ -8344,7 +8344,40 @@ html[data-theme="dark"] .ao-brand-live-preview-canvas[data-theme="default"] .ao-
 
 
 
-
+<style id="ao-android-page-scroll-reliability-fix-v1">
+/* Android Chrome/WebView: keep the storefront on the document scroll surface.
+   Do not apply this override while the intentional standalone dashboard is open. */
+html {
+  min-height: 100%;
+  height: auto !important;
+  overflow-x: clip;
+  overflow-y: auto !important;
+  overscroll-behavior-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+body:not(.ao-dashboard-page-mode) {
+  min-height: 100vh;
+  min-height: 100dvh;
+  height: auto !important;
+  overflow-x: clip;
+  overflow-y: visible !important;
+  overscroll-behavior-y: auto !important;
+  touch-action: pan-y pinch-zoom;
+}
+/* The dashboard is intentionally a separate fixed scroll surface. */
+#aoStandaloneDashboard.show {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  body:not(.ao-dashboard-page-mode) {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+</style>
 </body>
 <!-- AjayOutfits VERSION 95: admin can permanently delete approved or rejected reviews; existing theme tokens and typography retained. -->
 </html>
@@ -8903,31 +8936,4 @@ html[data-theme="dark"] #featuredBrands .brand-logo-item img[data-color-logo="1"
 #featuredBrands .brand-logo-item[data-brand-search="Balenciaga"]:hover img{transform:scale(1.09);}
 @media(max-width:620px){#featuredBrands .brand-logo-item img[data-brand-key="balenciaga"]{width:138px!important;max-width:100%!important;height:62px!important;max-height:62px!important;transform:scale(1.04)}#featuredBrands .brand-logo-item[data-brand-search="Balenciaga"]{min-height:68px!important;padding:4px 3px!important}}
 @media(prefers-reduced-motion:reduce){#featuredBrands .brand-logo-item img[data-brand-key="balenciaga"]{transform:none!important}}
-</style>
-
-<style id="ao-android-native-page-scroll-fix-v1">
-/* Restore native document scrolling on touch devices. Preserve the intentional
-   scroll lock used by the standalone staff workspace while it is open. */
-html {
-  min-height: 100%;
-  overflow-y: auto !important;
-  overscroll-behavior-y: auto;
-  touch-action: auto !important;
-}
-body:not(.ao-dashboard-page-mode) {
-  min-height: 100%;
-  height: auto !important;
-  overflow-y: visible !important;
-  touch-action: auto !important;
-}
-@media (hover: none) and (pointer: coarse) {
-  html, body:not(.ao-dashboard-page-mode) {
-    -webkit-overflow-scrolling: touch;
-  }
-  .modal, .modal .modalbox, .drawer,
-  #aoStandaloneDashboard, #aoPhoneUpdatePanel .ao-phone-update-dialog,
-  #aoPasswordChangePanel .ao-password-change-dialog {
-    -webkit-overflow-scrolling: touch;
-  }
-}
 </style>
