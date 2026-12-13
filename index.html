@@ -6891,8 +6891,31 @@ html[data-theme="dark"] #aoCustomerNotificationsModal .ao-notify-item{background
  const form=document.getElementById('aoPromotionForm');if(!form)return;
  const $id=id=>document.getElementById(id);
  const status=$id('aoPromotionStatus'),sendButton=$id('aoPromotionSend'),saveButton=$id('aoPromotionSaveDraft');
- let currentDraftId=null,selectedPromotionImage=null;
+ let currentDraftId=null,selectedPromotionImage=null,promotionPreviewObjectUrl=null;
  const setStatus=(message,state='')=>{status.textContent=message;status.dataset.state=state;};
+ const releasePromotionPreview=()=>{if(promotionPreviewObjectUrl){URL.revokeObjectURL(promotionPreviewObjectUrl);promotionPreviewObjectUrl=null;}};
+ const optimizePromotionImage=async original=>{
+  if(!original||typeof createImageBitmap!=='function')return original;
+  let bitmap;
+  try{bitmap=await createImageBitmap(original);}catch(_){return original;}
+  try{
+   const maxWidth=1600,maxHeight=1200,scale=Math.min(1,maxWidth/bitmap.width,maxHeight/bitmap.height);
+   if(scale===1&&original.size<=450*1024&&original.type!=='image/webp')return original;
+   const width=Math.max(1,Math.round(bitmap.width*scale)),height=Math.max(1,Math.round(bitmap.height*scale));
+   const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+   const ctx=canvas.getContext('2d',{alpha:true});if(!ctx)return original;
+   ctx.drawImage(bitmap,0,0,width,height);
+   let hasTransparency=false;
+   if(original.type==='image/png'){
+    try{const pixels=ctx.getImageData(0,0,width,height).data;for(let i=3;i<pixels.length;i+=4){if(pixels[i]<255){hasTransparency=true;break;}}}catch(_){hasTransparency=true;}
+   }
+   const mime=hasTransparency?'image/png':'image/jpeg';
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,mime,hasTransparency?undefined:0.82));
+   if(!blob||blob.size>=original.size&&scale===1)return original;
+   const ext=hasTransparency?'png':'jpg';
+   return new File([blob],(original.name||'promotion-image').replace(/\.[^.]+$/,'')+'.'+ext,{type:mime,lastModified:Date.now()});
+  }finally{bitmap.close?.();}
+ };
  const updateSaveLabel=()=>{saveButton.textContent=currentDraftId?'Save changes':'Save draft';};
  const db=()=>window.ajaySupabase;
  const fields=()=>({name:$id('aoPromotionName').value.trim(),subject:$id('aoPromotionSubject').value.trim(),headline:$id('aoPromotionHeadline').value.trim(),buttonText:$id('aoPromotionButton').value.trim()||'Shop now',message:$id('aoPromotionMessage').value.trim(),url:$id('aoPromotionUrl').value.trim(),imageUrl:$id('aoPromotionImageUrl').value.trim()});
@@ -6903,13 +6926,15 @@ html[data-theme="dark"] #aoCustomerNotificationsModal .ao-notify-item{background
   if(!selectedPromotionImage)return fields().imageUrl;
   const client=db();if(!client?.storage?.from||!client.auth?.getUser)throw new Error('Supabase Storage is unavailable.');
   const {data:{user},error}=await client.auth.getUser();if(error||!user?.id)throw new Error('Administrator session could not be verified.');
-  const file=selectedPromotionImage;if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>5*1024*1024)throw new Error('Choose a PNG, JPG or WEBP image up to 5 MB.');
+  const original=selectedPromotionImage;if(!/^image\/(png|jpeg|webp)$/.test(original.type)||original.size>5*1024*1024)throw new Error('Choose a PNG, JPG or WEBP image up to 5 MB.');
+  const file=await optimizePromotionImage(original);
   const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';
-  const path=`${user.id}/promotions/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g,'-').slice(-70)}.${ext}`;
+  const safeName=(file.name||'promotion-image').replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9._-]/g,'-').slice(-70);
+  const path=`${user.id}/promotions/${Date.now()}-${safeName}.${ext}`;
   const bucket=client.storage.from('ao-product-images');const uploaded=await bucket.upload(path,file,{contentType:file.type,upsert:false,cacheControl:'31536000'});
   if(uploaded.error)throw new Error('Promotion image upload failed: '+uploaded.error.message);
   const url=bucket.getPublicUrl(path)?.data?.publicUrl;if(!url)throw new Error('Storage did not return a public image URL.');
-  selectedPromotionImage=null;$id('aoPromotionImageUrl').value=url;return url;
+  selectedPromotionImage=null;releasePromotionPreview();$id('aoPromotionImageUrl').value=url;setImagePreview(url);return url;
  };
  const validate=()=>{
   const f=fields();for(const key of ['name','subject','headline','message','url'])if(!f[key])throw new Error('Complete the promotion name, subject, headline, message and destination URL.');
@@ -6939,22 +6964,23 @@ html[data-theme="dark"] #aoCustomerNotificationsModal .ao-notify-item{background
   form.scrollIntoView({behavior:'smooth',block:'start'});
  };
  $id('aoPromotionImageFile').addEventListener('change',e=>{
-  const file=e.target.files?.[0];selectedPromotionImage=null;
+  const file=e.target.files?.[0];selectedPromotionImage=null;releasePromotionPreview();
   if(!file){setImagePreview($id('aoPromotionImageUrl').value);return;}
   if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>5*1024*1024){e.target.value='';setStatus('Choose a PNG, JPG or WEBP image up to 5 MB.','error');return;}
-  selectedPromotionImage=file;const reader=new FileReader();reader.onload=()=>setImagePreview(String(reader.result||''));reader.readAsDataURL(file);
+  selectedPromotionImage=file;promotionPreviewObjectUrl=URL.createObjectURL(file);setImagePreview(promotionPreviewObjectUrl);
  });
- $id('aoPromotionImagePreview').addEventListener('click',e=>{if(!e.target.closest('#aoPromotionRemoveImage'))return;selectedPromotionImage=null;$id('aoPromotionImageFile').value='';$id('aoPromotionImageUrl').value='';setImagePreview('');});
+ $id('aoPromotionImagePreview').addEventListener('click',e=>{if(!e.target.closest('#aoPromotionRemoveImage'))return;selectedPromotionImage=null;releasePromotionPreview();$id('aoPromotionImageFile').value='';$id('aoPromotionImageUrl').value='';setImagePreview('');});
  saveButton.addEventListener('click',async()=>{
   if(!adminReady()){setStatus('Administrator access required.','error');return;}
-  saveButton.disabled=true;setStatus('Saving promotion draft…');
-  try{const f=validate();f.imageUrl=await uploadSelectedImage();const data=await invokeDraft('save',{id:currentDraftId,...f});currentDraftId=data.draft?.id||currentDraftId;updateSaveLabel();setStatus('Promotion saved. It has not been emailed.','success');await refreshDrafts();}
-  catch(err){console.error('[Newsletter] Draft save failed:',err);setStatus(err.message||'Draft could not be saved.','error');}
-  finally{saveButton.disabled=false;}
+  saveButton.disabled=true;setStatus(selectedPromotionImage?'Optimising image and saving draft…':'Saving promotion draft…');
+  try{const f=validate();f.imageUrl=await uploadSelectedImage();const data=await invokeDraft('save',{id:currentDraftId,...f});currentDraftId=data.draft?.id||currentDraftId;updateSaveLabel();setStatus('Promotion saved. It has not been emailed.','success');
+   saveButton.disabled=false;refreshDrafts();
+  }
+  catch(err){console.error('[Newsletter] Draft save failed:',err);setStatus(err.message||'Draft could not be saved.','error');saveButton.disabled=false;}
  });
  $id('aoPromotionRefreshDrafts').addEventListener('click',refreshDrafts);
  $id('aoPromotionNewDraft').addEventListener('click',()=>{
-  form.reset();currentDraftId=null;selectedPromotionImage=null;$id('aoPromotionButton').value='Shop the collection';$id('aoPromotionImageUrl').value='';setImagePreview('');updateSaveLabel();setStatus('New promotion form is ready.','success');form.scrollIntoView({behavior:'smooth',block:'start'});
+  form.reset();currentDraftId=null;selectedPromotionImage=null;releasePromotionPreview();$id('aoPromotionButton').value='Shop the collection';$id('aoPromotionImageUrl').value='';setImagePreview('');updateSaveLabel();setStatus('New promotion form is ready.','success');form.scrollIntoView({behavior:'smooth',block:'start'});
  });
  $id('aoPromotionDraftList').addEventListener('click',async e=>{
   const load=e.target.closest('[data-load-promotion]'),del=e.target.closest('[data-delete-promotion]');
@@ -6972,7 +6998,7 @@ html[data-theme="dark"] #aoCustomerNotificationsModal .ao-notify-item{background
    if(error)throw new Error(error.message||'Promotion could not be sent.');
    if(!data?.success)throw new Error(data?.error||'Brevo did not confirm the campaign.');
    setStatus('Promotion sent successfully to your subscribed Brevo audience.','success');
-   form.reset();currentDraftId=null;selectedPromotionImage=null;$id('aoPromotionButton').value='Shop the collection';$id('aoPromotionImageUrl').value='';setImagePreview('');updateSaveLabel();await refreshDrafts();
+   form.reset();currentDraftId=null;selectedPromotionImage=null;releasePromotionPreview();$id('aoPromotionButton').value='Shop the collection';$id('aoPromotionImageUrl').value='';setImagePreview('');updateSaveLabel();await refreshDrafts();
   }catch(err){console.error('[Newsletter] Promotion send failed:',err);setStatus(err.message||'Promotion failed. Check the Edge Function logs.','error');}
   finally{sendButton.disabled=false;saveButton.disabled=false;sendButton.removeAttribute('aria-busy');}
  });
