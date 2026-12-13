@@ -2115,6 +2115,9 @@ html[data-theme="light"] #featuredBrands .brand-logo-item img[data-mono-logo="1"
 /* Only the hero slogan is white in the Default (system) theme. */
 html:not([data-theme]) .hero .hero-copy .hero-slogan{color:#ffffff!important}
 </style>
+<style id="ao-admin-product-batch-upload">
+.ao-product-batch-preview{display:grid;gap:12px;margin-top:12px;width:100%;min-width:0}.ao-product-batch-heading{font-size:12px;font-weight:800;letter-spacing:.03em;color:var(--ink);padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}.ao-product-batch-card{display:grid;grid-template-columns:112px minmax(0,1fr);gap:13px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);min-width:0}.ao-product-batch-thumb{width:112px;height:142px;object-fit:cover;border-radius:9px;background:var(--soft);align-self:start}.ao-product-batch-body{min-width:0}.ao-product-batch-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:10px}.ao-product-batch-title{font-size:12px;font-weight:800;overflow-wrap:anywhere}.ao-product-batch-status{font-size:10px;color:var(--muted);white-space:nowrap}.ao-product-batch-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.ao-product-batch-field{display:grid;gap:4px;min-width:0;font-size:10px;font-weight:700;color:var(--muted)}.ao-product-batch-field input,.ao-product-batch-field textarea{width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:12px}.ao-product-batch-field textarea{min-height:58px;resize:vertical}.ao-product-batch-field:last-child{grid-column:1/-1}.ao-product-batch-actions{display:flex;justify-content:flex-end;margin-top:8px}.ao-product-batch-actions .chip:disabled{opacity:.55;cursor:not-allowed}@media(max-width:760px){.ao-product-batch-card{grid-template-columns:76px minmax(0,1fr);gap:9px;padding:9px}.ao-product-batch-thumb{width:76px;height:100px}.ao-product-batch-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.ao-product-batch-top{display:grid;gap:3px}}@media(max-width:420px){.ao-product-batch-fields{grid-template-columns:1fr}.ao-product-batch-field:last-child{grid-column:auto}}
+</style>
 </head>
 <body id="top"><div id="ao-splash" class="ao-splash" role="status" aria-live="polite"
      aria-label="Ajay Outfits is preparing your shopping experience" aria-busy="true">
@@ -2168,21 +2171,23 @@ html:not([data-theme]) .hero .hero-copy .hero-slogan{color:#ffffff!important}
  <div class="ao-device-mobile-list" id="aoDeviceMobileRows"></div>
  <div class="ao-device-footer"><span id="aoDeviceCount">0 sessions</span><button type="button" class="chip" id="aoDeviceRevokeAll">Revoke all sessions</button></div>
 </section>
-<div class="ao-seller-applications-head"><h3>Seller applications</h3><span class="ao-seller-applications-live">Live updates</span></div><div id="aoSellerApplicationFilters" class="ao-seller-application-filters" role="group" aria-label="Filter seller applications"><button type="button" class="chip is-active" data-seller-filter="Pending review" aria-pressed="true">Pending <span id="aoSellerPendingCount">0</span></button><button type="button" class="chip" data-seller-filter="Approved" aria-pressed="false">Approved <span id="aoSellerApprovedCount">0</span></button><button type="button" class="chip" data-seller-filter="Rejected" aria-pressed="false">Rejected <span id="aoSellerRejectedCount">0</span></button><button type="button" class="chip" data-seller-filter="Disapproved" aria-pressed="false">Disapproved <span id="aoSellerDisapprovedCount">0</span></button><button type="button" class="chip" data-seller-filter="All" aria-pressed="false">All applications</button></div><div id="adminSellerApplications" class="admin-list"></div><section class="ao-brand-manager" id="adminBrandManager"><div class="ao-brand-manager-head"><div><span class="eyebrow">BRAND IDENTITY</span><h3>Brand logos</h3><p>Manage the logos used across the Ajay Outfits catalogue. Upload an official logo or paste its image URL.</p></div></div><form id="adminBrandManagerForm"><div class="formgrid"><div class="field"><label for="adminBrandManagerName">Brand</label><input id="adminBrandManagerName" list="adminBrandManagerOptions" maxlength="80" required placeholder="e.g. Nike, Zara, Adidas"><datalist id="adminBrandManagerOptions"></datalist></div><div class="field"><label for="adminBrandManagerUrl">Logo image URL</label><input id="adminBrandManagerUrl" type="url" placeholder="https://..." autocomplete="url"></div><div class="field" style="grid-column:1/-1"><label for="adminBrandManagerFile">Or upload logo from this device</label><input id="adminBrandManagerFile" type="file" accept="image/png,image/webp,image/svg+xml"><small>Transparent PNG, WEBP or SVG · max 1.5 MB. Official logo artwork only; the storefront displays the logo without a brand-name caption.</small><div id="adminBrandManagerPreview" class="ao-edit-brand-logo-preview" hidden></div></div><div class="field ao-brand-colour-field" style="grid-column:1/-1"><label>Logo colour by theme</label><div class="ao-brand-colour-grid"><label>Light theme<input id="adminBrandLogoLightColor" type="color" value="#171717"></label><label>Dark theme<input id="adminBrandLogoDarkColor" type="color" value="#ffffff"></label></div><small>Choose the logo artwork colour in each theme. The background remains transparent. Preview updates instantly.</small><div id="adminBrandLogoThemePreview" class="ao-brand-theme-preview"><div class="ao-brand-preview-tile is-light"><span>LIGHT THEME</span><div class="ao-brand-preview-mark">LOGO</div></div><div class="ao-brand-preview-tile is-dark"><span>DARK THEME</span><div class="ao-brand-preview-mark">LOGO</div></div></div></div></div><button class="btn" type="submit">Save brand identity</button></form></section><h3 style="margin-top:28px">Add a product</h3><form id="addProductForm"><div class="formgrid"><div class="field"><label>Product name</label><input id="newName" required placeholder="Product name"></div><div class="field"><label>Brand</label><input id="newBrand" required placeholder="Brand"></div><div class="field" style="grid-column:1/-1"><label for="newBrandLogo">Official brand logo / wordmark URL (optional)</label><input id="newBrandLogo" type="url" placeholder="https://..." autocomplete="url"><label for="newBrandLogoFile" style="margin-top:10px">Or upload transparent logo / wordmark</label><input id="newBrandLogoFile" type="file" accept="image/png,image/webp,image/svg+xml"><small>PNG, WEBP or SVG · transparent background recommended · max 1.5 MB. This logo will be shared by products with the same brand.</small><div id="newBrandLogoPreview" class="ao-edit-brand-logo-preview" hidden></div></div><div class="field"><label>Price (USD)</label><input id="newPrice" type="number" min="1" step=".01" required placeholder="120"></div><div class="field"><label>Category</label><select id="newCategory"><option>Sneakers</option><option>Apparel</option><option>T-shirts</option><option>Hoodies</option><option>Outerwear</option><option>Denim</option><option>Sportswear</option><option>Footwear</option><option>Bags</option><option>Accessories</option><option>Jewelry</option><option>Watches</option><option>Hats</option><option>Socks</option><option>Collectibles</option><option>Kids</option><option>Beauty</option><option>Home & Lifestyle</option><option>Tech Accessories</option><option>Travel</option><option>Outdoor</option><option>Formalwear</option><option>Swimwear</option></select></div><div class="field"><label for="newImage">Product image URL (optional)</label><input id="newImage" type="url" placeholder="https://..." autocomplete="url"></div><div class="field"><label for="newImageFile">Or upload image from your device</label><input id="newImageFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small>PNG, JPG, WEBP or GIF max 2.5 MB</small><div id="newImagePreview" class="upload-preview" hidden></div></div><div class="field"><label>Available sizes</label><input id="newSize" placeholder="S, M, L, XL or One size"></div><div class="field"><label for="newStock">Stock quantity</label><input id="newStock" type="number" min="0" max="100000" step="1" value="0" required></div><div class="field"><label>Product tag / collection</label><input id="newTag" placeholder="New drop, Best seller, Limited edition"></div><div class="field"><label>Seller</label><input id="newSeller" placeholder="Ajay Outfits"></div></div><button class="btn">Add product +</button></form><section id="aoNewsletterAdmin" class="ao-newsletter-admin" aria-labelledby="aoNewsletterAdminTitle">
+<div class="ao-seller-applications-head"><h3>Seller applications</h3><span class="ao-seller-applications-live">Live updates</span></div><div id="aoSellerApplicationFilters" class="ao-seller-application-filters" role="group" aria-label="Filter seller applications"><button type="button" class="chip is-active" data-seller-filter="Pending review" aria-pressed="true">Pending <span id="aoSellerPendingCount">0</span></button><button type="button" class="chip" data-seller-filter="Approved" aria-pressed="false">Approved <span id="aoSellerApprovedCount">0</span></button><button type="button" class="chip" data-seller-filter="Rejected" aria-pressed="false">Rejected <span id="aoSellerRejectedCount">0</span></button><button type="button" class="chip" data-seller-filter="Disapproved" aria-pressed="false">Disapproved <span id="aoSellerDisapprovedCount">0</span></button><button type="button" class="chip" data-seller-filter="All" aria-pressed="false">All applications</button></div><div id="adminSellerApplications" class="admin-list"></div><section class="ao-brand-manager" id="adminBrandManager"><div class="ao-brand-manager-head"><div><span class="eyebrow">BRAND IDENTITY</span><h3>Brand logos</h3><p>Manage the logos used across the Ajay Outfits catalogue. Upload an official logo or paste its image URL.</p></div></div><form id="adminBrandManagerForm"><div class="formgrid"><div class="field"><label for="adminBrandManagerName">Brand</label><input id="adminBrandManagerName" list="adminBrandManagerOptions" maxlength="80" required placeholder="e.g. Nike, Zara, Adidas"><datalist id="adminBrandManagerOptions"></datalist></div><div class="field"><label for="adminBrandManagerUrl">Logo image URL</label><input id="adminBrandManagerUrl" type="url" placeholder="https://..." autocomplete="url"></div><div class="field" style="grid-column:1/-1"><label for="adminBrandManagerFile">Or upload logo from this device</label><input id="adminBrandManagerFile" type="file" accept="image/png,image/webp,image/svg+xml"><small>Transparent PNG, WEBP or SVG · max 1.5 MB. Official logo artwork only; the storefront displays the logo without a brand-name caption.</small><div id="adminBrandManagerPreview" class="ao-edit-brand-logo-preview" hidden></div></div><div class="field ao-brand-colour-field" style="grid-column:1/-1"><label>Logo colour by theme</label><div class="ao-brand-colour-grid"><label>Light theme<input id="adminBrandLogoLightColor" type="color" value="#171717"></label><label>Dark theme<input id="adminBrandLogoDarkColor" type="color" value="#ffffff"></label></div><small>Choose the logo artwork colour in each theme. The background remains transparent. Preview updates instantly.</small><div id="adminBrandLogoThemePreview" class="ao-brand-theme-preview"><div class="ao-brand-preview-tile is-light"><span>LIGHT THEME</span><div class="ao-brand-preview-mark">LOGO</div></div><div class="ao-brand-preview-tile is-dark"><span>DARK THEME</span><div class="ao-brand-preview-mark">LOGO</div></div></div></div></div><button class="btn" type="submit">Save brand identity</button></form></section><h3 style="margin-top:28px">Add a product</h3><form id="addProductForm"><div class="formgrid"><div class="field"><label>Product name</label><input id="newName" required placeholder="Product name"></div><div class="field"><label>Brand</label><input id="newBrand" required placeholder="Brand"></div><div class="field" style="grid-column:1/-1"><label for="newBrandLogo">Official brand logo / wordmark URL (optional)</label><input id="newBrandLogo" type="url" placeholder="https://..." autocomplete="url"><label for="newBrandLogoFile" style="margin-top:10px">Or upload transparent logo / wordmark</label><input id="newBrandLogoFile" type="file" accept="image/png,image/webp,image/svg+xml"><small>PNG, WEBP or SVG · transparent background recommended · max 1.5 MB. This logo will be shared by products with the same brand.</small><div id="newBrandLogoPreview" class="ao-edit-brand-logo-preview" hidden></div></div><div class="field"><label>Price (USD)</label><input id="newPrice" type="number" min="1" step=".01" required placeholder="120"></div><div class="field"><label>Category</label><select id="newCategory"><option>Sneakers</option><option>Apparel</option><option>T-shirts</option><option>Hoodies</option><option>Outerwear</option><option>Denim</option><option>Sportswear</option><option>Footwear</option><option>Bags</option><option>Accessories</option><option>Jewelry</option><option>Watches</option><option>Hats</option><option>Socks</option><option>Collectibles</option><option>Kids</option><option>Beauty</option><option>Home & Lifestyle</option><option>Tech Accessories</option><option>Travel</option><option>Outdoor</option><option>Formalwear</option><option>Swimwear</option></select></div><div class="field"><label for="newImage">Product image URL (optional)</label><input id="newImage" type="url" placeholder="https://..." autocomplete="url"><small>Used only when you are publishing one product without uploaded photos.</small></div><div class="field" style="grid-column:1/-1"><label for="newImageFile">Upload product photos (up to 30 products at once)</label><input id="newImageFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple><small>Each selected photo becomes its own separate product post. Shared details below are applied to every photo; you can override details or remove any item in the preview list. Up to 30 photos · 2.5 MB each.</small><div id="newImagePreview" class="ao-product-batch-preview" hidden></div></div><div class="field" style="grid-column:1/-1"><label for="newDesc">Product caption / description (shared by default)</label><textarea id="newDesc" rows="2" maxlength="1000" placeholder="Describe the product, fit, material or key details"></textarea></div><div class="field"><label>Available sizes</label><input id="newSize" placeholder="S, M, L, XL or One size"></div><div class="field"><label for="newStock">Stock quantity</label><input id="newStock" type="number" min="0" max="100000" step="1" value="0" required></div><div class="field"><label>Product tag / collection</label><input id="newTag" placeholder="New drop, Best seller, Limited edition"></div><div class="field"><label>Seller</label><input id="newSeller" placeholder="Ajay Outfits"></div></div><button class="btn">Add product +</button></form><section id="aoNewsletterAdmin" class="ao-newsletter-admin" aria-labelledby="aoNewsletterAdminTitle">
  <div class="ao-newsletter-admin-head"><span class="eyebrow">CUSTOMER ENGAGEMENT</span><h3 id="aoNewsletterAdminTitle">Newsletter & promotions</h3><p>Create a branded promotion and send it to your subscribed Brevo audience.</p></div>
  <form id="aoPromotionForm" class="ao-promotion-form">
   <div class="formgrid">
-   <div class="field"><label for="aoPromotionName">Promotion name</label><input id="aoPromotionName" maxlength="90" required placeholder="November special offer"></div>
+   <div class="field"><label for="aoPromotionName">Promotion name</label><input id="aoPromotionName" maxlength="90" required placeholder="Holiday season special"></div>
    <div class="field"><label for="aoPromotionSubject">Email subject</label><input id="aoPromotionSubject" maxlength="140" required placeholder="A special offer from Ajay Outfits"></div>
    <div class="field"><label for="aoPromotionHeadline">Headline</label><input id="aoPromotionHeadline" maxlength="120" required placeholder="Your next favourite find awaits"></div>
    <div class="field"><label for="aoPromotionButton">Button text</label><input id="aoPromotionButton" maxlength="40" placeholder="Shop the collection" value="Shop the collection"></div>
    <div class="field" style="grid-column:1/-1"><label for="aoPromotionMessage">Promotion message</label><textarea id="aoPromotionMessage" rows="5" maxlength="1800" required placeholder="Write the details of your promotion..."></textarea></div>
+   <div class="field" style="grid-column:1/-1"><label for="aoPromotionImageFile">Promotion image (optional)</label><input id="aoPromotionImageFile" type="file" accept="image/png,image/jpeg,image/webp"><small>Optional campaign image · PNG, JPG or WEBP · up to 5 MB. The image appears in the email and is retained with the saved promotion.</small><div id="aoPromotionImagePreview" class="ao-promotion-image-preview" hidden></div><input id="aoPromotionImageUrl" type="hidden"></div>
    <div class="field" style="grid-column:1/-1"><label for="aoPromotionUrl">Button destination URL</label><input id="aoPromotionUrl" type="url" required placeholder="https://ajayoutfits.vercel.app"></div>
   </div>
-  <p class="ao-promotion-note">This sends a real marketing email to subscribed contacts in Brevo list 3. Unsubscribed contacts are excluded by Brevo.</p>
-  <button class="btn" id="aoPromotionSend" type="submit">Send promotion ↗</button>
+  <p class="ao-promotion-note">Saving a draft does not send email. Sending creates a real Brevo campaign for your subscribed audience.</p>
+  <div class="ao-promotion-actions"><button class="btn secondary" id="aoPromotionSaveDraft" type="button">Save draft</button><button class="btn" id="aoPromotionSend" type="submit">Send promotion ↗</button></div>
   <p id="aoPromotionStatus" class="ao-promotion-status" role="status" aria-live="polite"></p>
  </form>
+ <section class="ao-saved-promotions" aria-labelledby="aoSavedPromotionsTitle"><div class="ao-saved-promotions-head"><div><span class="eyebrow">YOUR WORKSPACE</span><h4 id="aoSavedPromotionsTitle">Saved promotions</h4><p>Open a draft to continue editing. Deleting a draft does not affect campaigns already sent.</p></div><div class="ao-promotion-library-actions"><button class="chip" type="button" id="aoPromotionNewDraft">New promotion</button><button class="chip" type="button" id="aoPromotionRefreshDrafts">Refresh</button></div></div><div id="aoPromotionDraftList" class="ao-promotion-draft-list"><p class="ao-promotion-empty">Loading saved promotions…</p></div></section>
 </section>
 <h3 style="margin-top:28px">Catalogue management</h3><div class="admin-list" id="adminList"></div><h3>Recent orders</h3><div class="admin-list" id="adminOrderList"></div><div class="secure-note"><b>Security & privacy checklist for launch:</b> role-based access control, verified admin MFA, seller KYC where legally required, least-privilege database policies, audit logs, rate limits, CSRF/XSS protections, encrypted transport, backups, retention/deletion workflows, incident response, and reviewed legal policies. Server-side security controls must be configured before launch.</div><button class="chip" id="resetDemo">Restore default catalogue</button><button class="chip" id="clearDemoData" style="margin-left:6px">Reset temporary data</button></div></div>
 <div class="modal" id="infoModal"><div class="modalbox page-content" style="max-width:650px"><div class="drawer-head"><h2 id="infoTitle">Information</h2><button class="close" data-close="infoModal">×</button></div><div id="infoBody"></div></div></div>
@@ -3072,7 +3077,7 @@ function aoProductPurchaseControls(p){
  if(aoIsStaff())return '';
  return `<div class="eyebrow">Select a size</div><div class="size-options">${aoBuildSizeOptions(p.size)}</div><p class="ao-selected-size" id="selectedSizeStatus" aria-live="polite">Selected size: <strong>Choose a size</strong></p><div class="ao-product-quantity"><label for="productQuantity">Quantity</label><div class="ao-quantity-control"><button type="button" id="productQtyMinus" aria-label="Decrease quantity">−</button><input id="productQuantity" type="number" min="1" max="${Math.max(1,Math.min(99,aoAvailableStock(p)-cart.filter(i=>String(i.id)===String(p.id)).reduce((n,i)=>n+(Number(i.qty)||0),0)))}" step="1" value="1" inputmode="numeric" aria-label="Product quantity"><button type="button" id="productQtyPlus" aria-label="Increase quantity">+</button></div><p class="ao-quantity-total" id="productQuantityTotal" aria-live="polite">Total for 1 item: <strong>${money(p.price)}</strong></p></div><div class="product-action-row"><button class="btn full product-cart-action" id="addToCart" ${aoAvailableStock(p)<=cart.filter(i=>String(i.id)===String(p.id)).reduce((n,i)=>n+(Number(i.qty)||0),0)?'disabled':''}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/><path d="M2 3h2l2.6 12.2a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6L22 7H5"/></svg><span>Add to cart ${money(p.price)}</span></button><button class="btn full product-wish-action ${wishlist.includes(p.id)?'is-saved':''}" id="addToWishlist" aria-pressed="${wishlist.includes(p.id)}"><svg class="wish-action-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="${wishlist.includes(p.id)?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg><span>${wishlist.includes(p.id)?'Saved to wishlist':'Add to wishlist'}</span></button></div><p class="product-action-note">Sign in to save your cart and wishlist to your account.</p>`;
 }
-function openProduct(id){const p=productById(id);if(!p)return;detailId=id;detailSize='';saveRecent(id);$('#productDetail').innerHTML=`<div class="detailgrid"><img src="${safe(p.image)}" alt="${safe(p.name)}" loading="lazy" decoding="async"><div><div class="brand">${safe(p.brand)} ${safe(p.category)}</div><h2>${safe(p.name)}</h2><div class="price" style="font-size:22px">${money(p.price)}</div><p>${safe(p.desc||'A considered piece for your rotation.')}</p><p><b>Condition:</b> ${safe(p.condition)}<br><b>Seller:</b> ${safe(p.seller)}<br><b>Available sizing:</b> ${safe(p.size)}</p><p class="ao-stock-detail">${aoProductStockMarkup(p)}</p>${aoProductPurchaseControls(p)}</div></div>`;
+function openProduct(id){const p=productById(id);if(!p)return;detailId=id;detailSize='';saveRecent(id);const gallery=Array.isArray(p.images)&&p.images.length?p.images:[p.image].filter(Boolean);$('#productDetail').innerHTML=`<div class="detailgrid"><div class="ao-product-gallery"><img id="aoProductGalleryMain" src="${safe(gallery[0]||p.image)}" alt="${safe(p.name)}" loading="lazy" decoding="async">${gallery.length>1?`<div class="ao-product-gallery-thumbs">${gallery.map((url,i)=>`<button type="button" class="ao-product-gallery-thumb ${i===0?'is-active':''}" data-product-gallery-image="${safe(url)}" aria-label="View product photo ${i+1}"><img src="${safe(url)}" alt="" loading="lazy"></button>`).join('')}</div>`:''}</div><div><div class="brand">${safe(p.brand)} ${safe(p.category)}</div><h2>${safe(p.name)}</h2><div class="price" style="font-size:22px">${money(p.price)}</div><p>${safe(p.desc||'A considered piece for your rotation.')}</p><p><b>Condition:</b> ${safe(p.condition)}<br><b>Seller:</b> ${safe(p.seller)}<br><b>Available sizing:</b> ${safe(p.size)}</p><p class="ao-stock-detail">${aoProductStockMarkup(p)}</p>${aoProductPurchaseControls(p)}</div></div>`;
  aoSyncProductQuantity($('#productQuantity')?.value||1);
  openModal('productModal')}
 function aoTrackedStock(product){const n=Number(product?.stock);return Number.isFinite(n)?Math.max(0,Math.floor(n)):0}
@@ -3144,6 +3149,8 @@ $('#cartBtn').addEventListener('click',()=>{renderCart();$('#drawerOverlay').cla
 $('#drawerContent').addEventListener('click',async e=>{const q=e.target.closest('[data-qty]');if(q){const item=cart.find(i=>i.key===q.dataset.qty);if(item){const next=item.qty+Number(q.dataset.delta);if(next>item.qty){const product=productById(item.id),stock=aoTrackedStock(product),otherQty=cart.filter(i=>String(i.id)===String(item.id)&&i!==item).reduce((n,i)=>n+(Number(i.qty)||0),0);const available=aoAvailableStock(product);if(otherQty+next>available){toast('Only '+Math.max(0,available-otherQty)+' more unit'+(available-otherQty===1?'':'s')+' available for this item.');return}}item.qty=next;if(item.qty<=0)cart=cart.filter(i=>i!==item);persist();updateCounts();renderCart()}return}const rm=e.target.closest('[data-remove-wish]');if(rm){wishlist=wishlist.filter(id=>id!==rm.dataset.removeWish);write('wishlist',wishlist);renderProducts();openWishlist();return}const op=e.target.closest('[data-open]');if(op){$('#drawerOverlay').classList.remove('show');openProduct(op.dataset.open);return}if(e.target.id==='continueShopping')$('#drawerOverlay').classList.remove('show');if(e.target.id==='clearCart'){cart=[];persist();updateCounts();renderCart()}if(e.target.id==='checkoutBtn'){const ok=await aoRequireSignIn({type:'checkout'});if(!ok)return;const total=cart.reduce((n,i)=>n+(productById(i.id)?.price||0)*i.qty,0);$('#checkoutSummary').innerHTML='<strong>Order summary</strong><br>'+cart.map(i=>{const p=productById(i.id);return p?safe(p.name)+' × '+i.qty+' '+money(p.price*i.qty):''}).filter(Boolean).join('<br>')+'<br><strong>Subtotal ('+cart.reduce((n,i)=>n+i.qty,0)+' items): '+money(total)+'</strong><br><span style="color:var(--muted)">Shipping and taxes are calculated at checkout.</span>';if(profile){$('#coName').value=profile.name||'';$('#coEmail').value=profile.email||''}$('#drawerOverlay').classList.remove('show');openModal('checkoutModal')}})
 $('#productDetail').addEventListener('input',e=>{if(e.target?.id==='productQuantity')aoSyncProductQuantity(e.target.value,true)});
 $('#productDetail').addEventListener('change',e=>{if(e.target?.id==='productQuantity')aoSyncProductQuantity(e.target.value,false)});
+$('#productDetail').addEventListener('click',e=>{const thumb=e.target.closest('[data-product-gallery-image]');if(!thumb)return;const main=$('#aoProductGalleryMain');if(main)main.src=thumb.dataset.productGalleryImage;document.querySelectorAll('#productDetail .ao-product-gallery-thumb').forEach(b=>b.classList.toggle('is-active',b===thumb));});
+
 $('#productDetail').addEventListener('click',async e=>{const quantityButton=e.target.closest('#productQtyMinus,#productQtyPlus');if(quantityButton){e.preventDefault();const current=Math.max(1,Math.floor(Number($('#productQuantity')?.value)||1));aoSyncProductQuantity(current+(quantityButton.id==='productQtyPlus'?1:-1));return}const s=e.target.closest('[data-size]');if(s){detailSize=s.dataset.size;$$('.sizebtn').forEach(b=>{const chosen=b===s;b.classList.toggle('selected',chosen);b.setAttribute('aria-pressed',chosen?'true':'false')});const status=$('#selectedSizeStatus');if(status)status.innerHTML='Selected size: <strong>'+safe(detailSize)+'</strong>';return}const cartButton=e.target.closest('#addToCart');if(cartButton){if(!detailSize){toast('Please select a size first');return}const quantity=Math.max(1,Math.min(99,Math.floor(Number($('#productQuantity')?.value)||1)));const ok=await aoRequireSignIn({type:'cart',id:detailId,size:detailSize,qty:quantity});if(ok)addCart(detailId,detailSize,quantity);return}if(e.target.closest('#addToWishlist')){const ok=await aoRequireSignIn({type:'wishlist',id:detailId});if(!ok)return;aoApplyWishlist(detailId);openProduct(detailId)}})
 $$('[data-close]').forEach(b=>b.addEventListener('click',()=>closeModal(b.dataset.close)));$$('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('show')}));
 let aoAuthMode='login';
@@ -3607,9 +3614,89 @@ window.addEventListener('ao:auth-change',()=>{aoLoadRole();setTimeout(()=>aoSubs
 if(window.ajaySupabase){window.ajaySupabase.auth.onAuthStateChange((event)=>{if(event!=='SIGNED_OUT'&&(window.__aoPasswordRecoveryActive||((typeof aoIsRecoveryUrl==='function')&&aoIsRecoveryUrl())))return;setTimeout(()=>{aoRefreshAuthUI();aoLoadRole();if(event==='SIGNED_IN')aoSubscribeStoreRealtime()},0)});}
 aoLoadRole();if(window.ajaySupabase)aoSubscribeStoreRealtime();
 
-let uploadedProductImage='';$('#newImageFile').addEventListener('change',e=>{const file=e.target.files&&e.target.files[0];uploadedProductImage='';$('#newImagePreview').hidden=true;$('#newImagePreview').innerHTML='';if(!file)return;if(!/^image\/(png|jpeg|webp|gif)$/.test(file.type)){e.target.value='';toast('Choose a PNG, JPG, WEBP or GIF image');return}if(file.size>2.5*1024*1024){e.target.value='';toast('Image is too large. Please use an image under 2.5 MB');return}const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{try{const max=1200,scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);uploadedProductImage=canvas.toDataURL('image/jpeg',.82);$('#newImagePreview').innerHTML='<img alt="Product image preview" src="'+uploadedProductImage+'"><small>'+safe(file.name)+' optimized for web</small>';$('#newImagePreview').hidden=false}catch(err){toast('Could not process this image file')}};img.onerror=()=>toast('This image could not be opened');img.src=String(reader.result||'')};reader.onerror=()=>toast('Could not read this image file');reader.readAsDataURL(file)});$('#addProductForm').addEventListener('submit',async e=>{e.preventDefault();if(!aoHasAdminRole()){toast('Administrator access required');return}let image=$('#newImage').value.trim()||'https://placehold.co/600x700/ecece5/171815?text=AJAY+OUTFITS';
-const newStock=Number($('#newStock').value);if(!Number.isInteger(newStock)||newStock<0||newStock>100000){toast('Enter a whole stock quantity from 0 to 100000');return}const newBrandName=$('#newBrand').value.trim();let newBrandLogo=$('#newBrandLogo').value.trim();const newBrandLogoFile=$('#newBrandLogoFile')?.files?.[0];if(newBrandLogo&&!/^https?:\/\//i.test(newBrandLogo)){toast('Enter a valid HTTPS brand logo URL');return}if(newBrandLogoFile){try{newBrandLogo=await aoUploadBrandLogo(newBrandLogoFile,newBrandName)}catch(err){toast(err.message||'Could not upload brand logo');return}}if(uploadedProductImage){const file=$('#newImageFile').files?.[0],db=window.ajaySupabase;if(!db||!file){toast('Sign in and configure Supabase Storage to upload product photos');return}try{const {data:{user},error:userError}=await db.auth.getUser();if(userError||!user?.id)throw new Error('Your signed-in user could not be verified. Please sign in again.');const blob=await (await fetch(uploadedProductImage)).blob();const path=`${user.id}/products/${Date.now()}-${(file.name||'product.jpg').replace(/[^a-zA-Z0-9._-]/g,'-')}`;const bucket=db.storage.from('ao-product-images');const up=await bucket.upload(path,blob,{contentType:'image/jpeg',upsert:false,cacheControl:'31536000'});if(up.error){toast('Storage upload failed: '+up.error.message+'. Check the ao-product-images bucket policies.');return}image=bucket.getPublicUrl(path).data.publicUrl;}catch(err){toast('Could not upload product photo: '+(err?.message||'Check Supabase Storage permissions.'));return}}
-newBrandLogo=newBrandLogo||aoResolveBrandLogo(newBrandName);const p={id:'custom-'+Date.now(),sellerUserId:aoCurrentUser?.id||null,name:$('#newName').value.trim(),brand:newBrandName,brandLogo:newBrandLogo,price:Number($('#newPrice').value),category:$('#newCategory').value,size:$('#newSize').value.trim()||'One size',stock:newStock,condition:'New',tag:$('#newTag').value.trim()||'Just added',seller:$('#newSeller').value.trim()||'Ajay Outfits',image,isNew:true,desc:'A new listing in the Ajay Outfits catalogue.'};try{await aoSaveProductToCloud(p)}catch(err){console.error('[Products] Admin publish failed:',err);toast('Product was not published: '+(err?.message||'Check database permissions and try again'));return}if(p.brandLogo&&/^https?:\/\//i.test(p.brandLogo)&&aoIsAdmin()){try{await aoSaveCloudBrandRegistry(newBrandName,p.brandLogo)}catch(err){console.warn('[Brands] Shared registry save deferred:',err?.message||err)}}const newsletterSent=await aoNotifyNewsletterNewDrop(p);products.unshift(p);if(p.brandLogo){try{await aoAdoptBrandLogoAcrossProducts(newBrandName,p.brandLogo)}catch(err){console.warn('[Brands] Logo saved to this listing but adoption for matching products failed:',err);toast('Product added; brand logo sync to other matching products needs a retry.')}}write('products',products);refreshBrandOptions();refreshCategoryOptions();renderProducts();updateAdmin();e.target.reset();uploadedProductImage='';$('#newImagePreview').hidden=true;$('#newImagePreview').innerHTML='';renderSearchSuggestions();toast(newsletterSent?'Product added; newsletter subscribers notified':'Product added live; newsletter email could not be confirmed')});
+
+let aoAdminProductBatch=[];
+const aoProductBatchFields=[['name','Product name','text'],['brand','Brand','text'],['price','Price (USD)','number'],['size','Sizes','text'],['stock','Stock','number'],['tag','Tag / collection','text'],['category','Category','text'],['seller','Seller','text'],['desc','Caption / description','textarea']];
+function aoRenderAdminProductBatch(){
+ const host=$('#newImagePreview');if(!host)return;host.replaceChildren();host.hidden=!aoAdminProductBatch.length;
+ if(!aoAdminProductBatch.length)return;
+ const heading=document.createElement('div');heading.className='ao-product-batch-heading';heading.textContent=`${aoAdminProductBatch.length} / 30 product photos selected`;host.appendChild(heading);
+ aoAdminProductBatch.forEach((item,index)=>{
+  const card=document.createElement('article');card.className='ao-product-batch-card';card.dataset.batchKey=item.key;
+  const image=document.createElement('img');image.className='ao-product-batch-thumb';image.src=item.preview;image.alt=`Preview for product ${index+1}`;
+  const body=document.createElement('div');body.className='ao-product-batch-body';
+  const top=document.createElement('div');top.className='ao-product-batch-top';
+  const title=document.createElement('div');title.className='ao-product-batch-title';title.textContent=`Product ${index+1} · ${item.file.name}`;
+  const status=document.createElement('span');status.className='ao-product-batch-status';status.textContent=item.saved?'Published':'Ready to publish';
+  top.append(title,status);body.appendChild(top);
+  const grid=document.createElement('div');grid.className='ao-product-batch-fields';
+  aoProductBatchFields.forEach(([key,label,type])=>{
+   const wrap=document.createElement('label');wrap.className='ao-product-batch-field';wrap.append(document.createTextNode(label));
+   const control=type==='textarea'?document.createElement('textarea'):document.createElement('input');
+   if(type!=='textarea')control.type=type;control.dataset.batchField=key;control.value=item.overrides[key]??'';control.placeholder='Use shared form details';
+   if(key==='price'){control.min='1';control.step='.01'}if(key==='stock'){control.min='0';control.max='100000';control.step='1'}
+   control.disabled=!!item.saved;control.addEventListener('input',()=>{item.overrides[key]=control.value});wrap.appendChild(control);grid.appendChild(wrap);
+  });
+  body.appendChild(grid);
+  const actions=document.createElement('div');actions.className='ao-product-batch-actions';
+  const remove=document.createElement('button');remove.type='button';remove.className='chip';remove.textContent=item.saved?'Published':'Remove photo';remove.disabled=!!item.saved;remove.addEventListener('click',()=>{aoAdminProductBatch=aoAdminProductBatch.filter(x=>x.key!==item.key);aoRenderAdminProductBatch()});
+  actions.appendChild(remove);body.appendChild(actions);card.append(image,body);host.appendChild(card);
+ });
+}
+$('#newImageFile').addEventListener('change',async e=>{
+ const selected=Array.from(e.target.files||[]);e.target.value='';if(!selected.length)return;
+ if(aoAdminProductBatch.length+selected.length>30){toast(`You can publish up to 30 photos per batch. ${30-aoAdminProductBatch.length} slot(s) remaining.`);return}
+ const accepted=[];for(const file of selected){if(!/^image\/(png|jpeg|webp|gif)$/.test(file.type)){toast(`${file.name}: choose PNG, JPG, WEBP or GIF`);continue}if(file.size>2.5*1024*1024){toast(`${file.name}: image exceeds 2.5 MB`);continue}accepted.push(file)}
+ for(const file of accepted){
+  try{const preview=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error('Could not read image'));reader.onload=()=>{const img=new Image();img.onerror=()=>reject(new Error('Image could not be opened'));img.onload=()=>{try{const max=1200,scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);resolve(canvas.toDataURL('image/jpeg',.82))}catch(err){reject(err)}};img.src=String(reader.result||'')};reader.readAsDataURL(file)});
+   aoAdminProductBatch.push({key:`${Date.now()}-${Math.random().toString(36).slice(2,9)}`,id:`custom-${Date.now()}-${Math.random().toString(36).slice(2,8)}`,file,preview,overrides:{},saved:false});
+  }catch(err){toast(`${file.name}: ${err.message||'Could not process image'}`)}
+ }
+ aoRenderAdminProductBatch();
+});
+async function aoUploadAdminProductBatchImage(item,userId){
+ const db=window.ajaySupabase;if(!db?.storage?.from)throw new Error('Supabase Storage is unavailable.');
+ const blob=await(await fetch(item.preview)).blob();const clean=(item.file.name||'product.jpg').replace(/[^a-zA-Z0-9._-]/g,'-');
+ const path=`${userId}/products/${Date.now()}-${Math.random().toString(36).slice(2,8)}-${clean}`;const bucket=db.storage.from('ao-product-images');
+ const up=await bucket.upload(path,blob,{contentType:'image/jpeg',upsert:false,cacheControl:'31536000'});if(up.error)throw new Error('Storage upload failed: '+up.error.message);
+ const url=bucket.getPublicUrl(path)?.data?.publicUrl;if(!url)throw new Error('Photo uploaded but its public URL could not be created.');return url;
+}
+$('#addProductForm').addEventListener('submit',async e=>{
+ e.preventDefault();if(!aoHasAdminRole()){toast('Administrator access required');return}
+ const form=e.currentTarget,submit=form.querySelector('[type="submit"]');if(form.dataset.aoBatchSubmitting==='1')return;
+ const shared={name:$('#newName').value.trim(),brand:$('#newBrand').value.trim(),price:Number($('#newPrice').value),category:$('#newCategory').value,size:$('#newSize').value.trim()||'One size',stock:Number($('#newStock').value),tag:$('#newTag').value.trim()||'Just added',seller:$('#newSeller').value.trim()||'Ajay Outfits',desc:$('#newDesc').value.trim()||'A new listing in the Ajay Outfits catalogue.'};
+ if(!shared.name||!shared.brand||!Number.isFinite(shared.price)||shared.price<1){toast('Enter a product name, brand and valid price.');return}
+ if(!Number.isInteger(shared.stock)||shared.stock<0||shared.stock>100000){toast('Enter a whole stock quantity from 0 to 100000');return}
+ if(aoAdminProductBatch.length>30){toast('A maximum of 30 product photos can be published at once.');return}
+ let newBrandLogo=$('#newBrandLogo').value.trim();const newBrandLogoFile=$('#newBrandLogoFile')?.files?.[0];if(newBrandLogo&&!/^https?:\/\//i.test(newBrandLogo)){toast('Enter a valid HTTPS brand logo URL');return}
+ if(newBrandLogoFile){try{newBrandLogo=await aoUploadBrandLogo(newBrandLogoFile,shared.brand)}catch(err){toast(err.message||'Could not upload brand logo');return}}
+ newBrandLogo=newBrandLogo||aoResolveBrandLogo(shared.brand);
+ const db=window.ajaySupabase;let userId=aoCurrentUser?.id||null;
+ if(aoAdminProductBatch.length){if(!db?.auth?.getUser){toast('Sign in and configure Supabase Storage to upload product photos');return}try{const {data:{user},error}=await db.auth.getUser();if(error||!user?.id)throw new Error('Your signed-in user could not be verified. Please sign in again.');userId=user.id}catch(err){toast(err.message||'Please sign in again.');return}}
+ const jobs=aoAdminProductBatch.length?aoAdminProductBatch:[{key:'single-url',id:`custom-${Date.now()}-${Math.random().toString(36).slice(2,8)}`,file:null,preview:'',overrides:{},saved:false}];
+ const valueFor=(item,key)=>{const v=item.overrides?.[key];if(v===undefined||String(v).trim()==='')return shared[key];if(key==='price'||key==='stock')return Number(v);return String(v).trim()};
+ form.dataset.aoBatchSubmitting='1';if(submit){submit.disabled=true;submit.textContent='Publishing products…'}
+ let published=0,failed=[];
+ try{
+  for(let i=0;i<jobs.length;i++){
+   const item=jobs[i];if(item.saved){published++;continue}
+   try{
+    const name=valueFor(item,'name'),brand=valueFor(item,'brand'),price=valueFor(item,'price'),stock=valueFor(item,'stock');
+    if(!name||!brand||!Number.isFinite(price)||price<1||!Number.isInteger(stock)||stock<0||stock>100000)throw new Error('Check this photo’s name, brand, price and stock overrides.');
+    let image=$('#newImage').value.trim()||'https://placehold.co/600x700/ecece5/171815?text=AJAY+OUTFITS';
+    if(item.file)image=await aoUploadAdminProductBatchImage(item,userId);
+    const product={id:item.id,sellerUserId:userId,name,brand,brandLogo:newBrandLogo||aoResolveBrandLogo(brand),price,category:valueFor(item,'category'),size:valueFor(item,'size'),stock,condition:'New',tag:valueFor(item,'tag'),seller:valueFor(item,'seller'),image,isNew:true,desc:valueFor(item,'desc')};
+    await aoSaveProductToCloud(product);products.unshift(product);item.saved=true;published++;
+    if(product.brandLogo&&/^https?:\/\//i.test(product.brandLogo)&&aoIsAdmin()){try{await aoSaveCloudBrandRegistry(brand,product.brandLogo)}catch(err){console.warn('[Brands] Shared registry save deferred:',err?.message||err)}}
+    // Preserve the existing single-product notification. A 2–30 item batch must not trigger 2–30 separate newsletter emails.
+    if(jobs.length===1){try{await aoNotifyNewsletterNewDrop(product)}catch(err){console.warn('[Newsletter] Product notification deferred:',err?.message||err)}}
+   }catch(err){failed.push({item,error:err});console.error('[Products] Batch item failed:',item.file?.name||item.id,err);break}
+  }
+  if(published){write('products',products);refreshBrandOptions();refreshCategoryOptions();renderProducts();updateAdmin();renderSearchSuggestions()}
+  if(failed.length){aoRenderAdminProductBatch();toast(`${published} product(s) published. ${failed[0].item.file?.name||'Next item'} failed: ${failed[0].error.message||'Please retry.'}`);return}
+  form.reset();aoAdminProductBatch=[];aoRenderAdminProductBatch();toast(`${published} separate product post(s) published successfully.`);
+ }finally{delete form.dataset.aoBatchSubmitting;if(submit){submit.disabled=false;submit.textContent='Add product +' }}
+});
 $('#adminList').addEventListener('click',e=>{const b=e.target.closest('[data-delete-product]');if(!b)return;if(!aoHasAdminRole()){toast('Administrator access required');return}products=products.filter(p=>p.id!==b.dataset.deleteProduct);cart=cart.filter(i=>i.id!==b.dataset.deleteProduct);wishlist=wishlist.filter(i=>i!==b.dataset.deleteProduct);recentlyViewed=recentlyViewed.filter(i=>i!==b.dataset.deleteProduct);persist();write('recentlyViewed',recentlyViewed);refreshBrandOptions();refreshCategoryOptions();renderRecentlyViewed();renderProducts();updateCounts();updateAdmin();renderSearchSuggestions();toast('Product removed from the session catalogue')});
 $('#resetDemo').addEventListener('click',()=>{if(!aoHasAdminRole()){toast('Administrator access required');return}if(confirm('Restore the original session catalogue? This does not delete Supabase records.')){products=seedProducts.map(p=>({...p,stock:0}));cart=[];wishlist=[];recentlyViewed=[];persist();write('recentlyViewed',recentlyViewed);refreshBrandOptions();refreshCategoryOptions();renderRecentlyViewed();renderProducts();updateCounts();updateAdmin();renderSearchSuggestions();toast('Default session catalogue restored')}});$('#clearDemoData').addEventListener('click',()=>{if(!aoHasAdminRole()){toast('Administrator access required');return}if(confirm('Reset Ajay Outfits session data? This will not delete Supabase records.')){for(let i=stateStore.length-1;i>=0;i--){const k=stateStore.key(i);if(k&&k.startsWith('ao_'))stateStore.removeItem(k)}products=seedProducts.map(p=>({...p,stock:0}));cart=[];wishlist=[];orders=[];sellers=[];profile=null;recentlyViewed=[];write('profile',null);persist();write('recentlyViewed',recentlyViewed);refreshBrandOptions();refreshCategoryOptions();renderRecentlyViewed();renderProducts();updateCounts();updateAdmin();renderSearchSuggestions();toast('Session data reset; cloud records were not deleted')}});
 $('#newsletterForm').addEventListener('submit',async e=>{
@@ -3649,13 +3736,14 @@ $('#newsletterForm').addEventListener('submit',async e=>{
    }
    if(data?.alreadySubscribed){form.reset();setMessage('You’re already on the list. Thanks for being with Ajay Outfits!','success');return;}
    if(!data?.success)throw new Error('Newsletter service did not confirm the subscription.');
+   let welcomeEmailConfirmed=true;
    if(data?.sendWelcome===true){
      try{
-       const welcome=await newsletterDb.functions.invoke('ajay-newsletter-welcome',{body:{email}});
-       if(welcome.error||!welcome.data?.success)console.warn('[Newsletter] Welcome email was not confirmed:',welcome.error?.message||welcome.data?.error||'Unknown error');
-     }catch(welcomeError){console.warn('[Newsletter] Welcome email request failed:',welcomeError?.message||welcomeError);}
+       const welcome=await newsletterDb.functions.invoke('ajay-newsletter-welcome',{body:{email,welcomeToken:data?.welcomeToken}});
+       if(welcome.error||!welcome.data?.success){welcomeEmailConfirmed=false;console.warn('[Newsletter] Welcome email was not confirmed:',welcome.error?.message||welcome.data?.error||'Unknown error');}
+     }catch(welcomeError){welcomeEmailConfirmed=false;console.warn('[Newsletter] Welcome email request failed:',welcomeError?.message||welcomeError);}
    }
-   form.reset();setMessage('You’re subscribed! Watch your inbox for new drops and exclusive updates.','success');
+   form.reset();setMessage(welcomeEmailConfirmed?'You’re subscribed! Watch your inbox for new drops and exclusive updates.':'You’re subscribed. Your welcome email could not be confirmed; you do not need to sign up again.','success');
  }catch(err){console.error('Ajay Outfits newsletter subscription failed:',err);setMessage('Connection issue. Please check your internet and try again.','error');}
  finally{button.disabled=false;button.removeAttribute('aria-busy');}
 });
@@ -6709,20 +6797,95 @@ html[data-theme="dark"] #aoCustomerNotificationsModal .ao-notify-item{background
 <script id="ao-newsletter-admin-script">
 (()=>{
  const form=document.getElementById('aoPromotionForm');if(!form)return;
- const status=document.getElementById('aoPromotionStatus'),button=document.getElementById('aoPromotionSend');
+ const $id=id=>document.getElementById(id);
+ const status=$id('aoPromotionStatus'),sendButton=$id('aoPromotionSend'),saveButton=$id('aoPromotionSaveDraft');
+ let currentDraftId=null,selectedPromotionImage=null;
  const setStatus=(message,state='')=>{status.textContent=message;status.dataset.state=state;};
- form.addEventListener('submit',async event=>{
-  event.preventDefault();
-  if(typeof aoHasAdminRole==='function'&&!aoHasAdminRole()){setStatus('Administrator access required.','error');return;}
-  const db=window.ajaySupabase;if(!db?.functions?.invoke){setStatus('Newsletter service is unavailable.','error');return;}
-  const destination=document.getElementById('aoPromotionUrl').value.trim();
-  try{const u=new URL(destination);if(u.protocol!=='https:')throw new Error('Use a secure HTTPS destination link.');}catch(e){setStatus(e.message||'Enter a valid HTTPS destination link.','error');return;}
-  const payload={promotionId:(crypto.randomUUID?crypto.randomUUID():('promo-'+Date.now())),name:document.getElementById('aoPromotionName').value.trim(),subject:document.getElementById('aoPromotionSubject').value.trim(),headline:document.getElementById('aoPromotionHeadline').value.trim(),message:document.getElementById('aoPromotionMessage').value.trim(),buttonText:document.getElementById('aoPromotionButton').value.trim()||'Shop now',url:destination};
-  button.disabled=true;button.setAttribute('aria-busy','true');setStatus('Preparing and sending your promotion…');
-  try{const {data,error}=await db.functions.invoke('ajay-newsletter-promotion',{body:payload});if(error)throw new Error(error.message||'Promotion could not be sent.');if(!data?.success)throw new Error(data?.error||'Brevo did not confirm the campaign.');form.reset();document.getElementById('aoPromotionButton').value='Shop the collection';setStatus('Promotion sent successfully to your subscribed Brevo audience.','success');}
-  catch(err){console.error('[Newsletter] Promotion send failed:',err);setStatus(err.message||'Promotion failed. Check the Edge Function logs.','error');}
-  finally{button.disabled=false;button.removeAttribute('aria-busy');}
+ const updateSaveLabel=()=>{saveButton.textContent=currentDraftId?'Save changes':'Save draft';};
+ const db=()=>window.ajaySupabase;
+ const fields=()=>({name:$id('aoPromotionName').value.trim(),subject:$id('aoPromotionSubject').value.trim(),headline:$id('aoPromotionHeadline').value.trim(),buttonText:$id('aoPromotionButton').value.trim()||'Shop now',message:$id('aoPromotionMessage').value.trim(),url:$id('aoPromotionUrl').value.trim(),imageUrl:$id('aoPromotionImageUrl').value.trim()});
+ const adminReady=()=>typeof aoHasAdminRole!=='function'||aoHasAdminRole();
+ const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const setImagePreview=url=>{const box=$id('aoPromotionImagePreview');if(!url){box.hidden=true;box.innerHTML='';return;}box.innerHTML=`<img src="${escape(url)}" alt="Promotion image preview"><button type="button" class="chip" id="aoPromotionRemoveImage">Remove image</button>`;box.hidden=false;};
+ const uploadSelectedImage=async()=>{
+  if(!selectedPromotionImage)return fields().imageUrl;
+  const client=db();if(!client?.storage?.from||!client.auth?.getUser)throw new Error('Supabase Storage is unavailable.');
+  const {data:{user},error}=await client.auth.getUser();if(error||!user?.id)throw new Error('Administrator session could not be verified.');
+  const file=selectedPromotionImage;if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>5*1024*1024)throw new Error('Choose a PNG, JPG or WEBP image up to 5 MB.');
+  const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';
+  const path=`${user.id}/promotions/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g,'-').slice(-70)}.${ext}`;
+  const bucket=client.storage.from('ao-product-images');const uploaded=await bucket.upload(path,file,{contentType:file.type,upsert:false,cacheControl:'31536000'});
+  if(uploaded.error)throw new Error('Promotion image upload failed: '+uploaded.error.message);
+  const url=bucket.getPublicUrl(path)?.data?.publicUrl;if(!url)throw new Error('Storage did not return a public image URL.');
+  selectedPromotionImage=null;$id('aoPromotionImageUrl').value=url;return url;
+ };
+ const validate=()=>{
+  const f=fields();for(const key of ['name','subject','headline','message','url'])if(!f[key])throw new Error('Complete the promotion name, subject, headline, message and destination URL.');
+  let u;try{u=new URL(f.url);}catch(_){throw new Error('Enter a valid destination URL.');}
+  if(u.protocol!=='https:')throw new Error('Use a secure HTTPS destination link.');
+  return f;
+ };
+ const invokeDraft=async(action,payload={})=>{
+  const client=db();if(!client?.functions?.invoke)throw new Error('Supabase functions are unavailable.');
+  const {data,error}=await client.functions.invoke('ajay-newsletter-promotion-drafts',{body:{action,...payload}});
+  if(error)throw new Error(error.message||'Saved promotions could not be accessed.');
+  if(!data?.success)throw new Error(data?.error||'Saved promotion request failed.');
+  return data;
+ };
+ const renderDrafts=items=>{
+  const host=$id('aoPromotionDraftList');
+  if(!items?.length){host.innerHTML='<p class="ao-promotion-empty">No saved promotions yet. Save a draft to keep it here.</p>';return;}
+  host.innerHTML=items.map(item=>`<article class="ao-promotion-draft" data-draft-id="${escape(item.id)}"><div class="ao-promotion-draft-copy"><b>${escape(item.name||'Untitled promotion')}</b><small>${escape(item.subject||'No subject')} · Updated ${item.updated_at?new Date(item.updated_at).toLocaleDateString():''}</small></div><div class="ao-promotion-draft-actions"><button type="button" class="chip" data-load-promotion="${escape(item.id)}">Edit</button><button type="button" class="chip" data-delete-promotion="${escape(item.id)}" aria-label="Delete ${escape(item.name||'promotion')}">Delete</button></div></article>`).join('');
+ };
+ const refreshDrafts=async()=>{
+  const host=$id('aoPromotionDraftList');host.innerHTML='<p class="ao-promotion-empty">Loading saved promotions…</p>';
+  try{const data=await invokeDraft('list');renderDrafts(data.drafts||[]);}catch(err){host.innerHTML=`<p class="ao-promotion-empty is-error">${escape(err.message)}</p>`;}
+ };
+ const fillDraft=draft=>{
+  currentDraftId=draft.id||null;
+  $id('aoPromotionName').value=draft.name||'';$id('aoPromotionSubject').value=draft.subject||'';$id('aoPromotionHeadline').value=draft.headline||'';$id('aoPromotionButton').value=draft.button_text||draft.buttonText||'Shop the collection';$id('aoPromotionMessage').value=draft.message||'';$id('aoPromotionUrl').value=draft.destination_url||draft.url||'';$id('aoPromotionImageUrl').value=draft.image_url||draft.imageUrl||'';selectedPromotionImage=null;$id('aoPromotionImageFile').value='';setImagePreview($id('aoPromotionImageUrl').value);updateSaveLabel();setStatus('Saved promotion loaded. Edit any field, then save your changes.','success');
+  form.scrollIntoView({behavior:'smooth',block:'start'});
+ };
+ $id('aoPromotionImageFile').addEventListener('change',e=>{
+  const file=e.target.files?.[0];selectedPromotionImage=null;
+  if(!file){setImagePreview($id('aoPromotionImageUrl').value);return;}
+  if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>5*1024*1024){e.target.value='';setStatus('Choose a PNG, JPG or WEBP image up to 5 MB.','error');return;}
+  selectedPromotionImage=file;const reader=new FileReader();reader.onload=()=>setImagePreview(String(reader.result||''));reader.readAsDataURL(file);
  });
+ $id('aoPromotionImagePreview').addEventListener('click',e=>{if(!e.target.closest('#aoPromotionRemoveImage'))return;selectedPromotionImage=null;$id('aoPromotionImageFile').value='';$id('aoPromotionImageUrl').value='';setImagePreview('');});
+ saveButton.addEventListener('click',async()=>{
+  if(!adminReady()){setStatus('Administrator access required.','error');return;}
+  saveButton.disabled=true;setStatus('Saving promotion draft…');
+  try{const f=validate();f.imageUrl=await uploadSelectedImage();const data=await invokeDraft('save',{id:currentDraftId,...f});currentDraftId=data.draft?.id||currentDraftId;updateSaveLabel();setStatus('Promotion saved. It has not been emailed.','success');await refreshDrafts();}
+  catch(err){console.error('[Newsletter] Draft save failed:',err);setStatus(err.message||'Draft could not be saved.','error');}
+  finally{saveButton.disabled=false;}
+ });
+ $id('aoPromotionRefreshDrafts').addEventListener('click',refreshDrafts);
+ $id('aoPromotionNewDraft').addEventListener('click',()=>{
+  form.reset();currentDraftId=null;selectedPromotionImage=null;$id('aoPromotionButton').value='Shop the collection';$id('aoPromotionImageUrl').value='';setImagePreview('');updateSaveLabel();setStatus('New promotion form is ready.','success');form.scrollIntoView({behavior:'smooth',block:'start'});
+ });
+ $id('aoPromotionDraftList').addEventListener('click',async e=>{
+  const load=e.target.closest('[data-load-promotion]'),del=e.target.closest('[data-delete-promotion]');
+  if(load){const id=load.dataset.loadPromotion;load.disabled=true;try{const data=await invokeDraft('get',{id});if(!data.draft)throw new Error('This saved promotion no longer exists.');fillDraft(data.draft);}catch(err){setStatus(err.message,'error');}finally{load.disabled=false;}return;}
+  if(del){if(!adminReady()){setStatus('Administrator access required.','error');return;}const id=del.dataset.deletePromotion;if(!confirm('Delete this saved draft? This will not delete any campaign already sent.'))return;del.disabled=true;try{await invokeDraft('delete',{id});if(currentDraftId===id)currentDraftId=null;await refreshDrafts();setStatus('Saved draft deleted.','success');}catch(err){setStatus(err.message,'error');del.disabled=false;}}
+ });
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();if(!adminReady()){setStatus('Administrator access required.','error');return;}
+  if(!db()?.functions?.invoke){setStatus('Newsletter service is unavailable.','error');return;}
+  sendButton.disabled=true;saveButton.disabled=true;sendButton.setAttribute('aria-busy','true');setStatus('Preparing your campaign…');
+  try{
+   const f=validate();f.imageUrl=await uploadSelectedImage();
+   const payload={promotionId:(crypto.randomUUID?crypto.randomUUID():('promo-'+Date.now())),name:f.name,subject:f.subject,headline:f.headline,message:f.message,buttonText:f.buttonText,url:f.url,imageUrl:f.imageUrl};
+   const {data,error}=await db().functions.invoke('ajay-newsletter-promotion',{body:payload});
+   if(error)throw new Error(error.message||'Promotion could not be sent.');
+   if(!data?.success)throw new Error(data?.error||'Brevo did not confirm the campaign.');
+   setStatus('Promotion sent successfully to your subscribed Brevo audience.','success');
+   form.reset();currentDraftId=null;selectedPromotionImage=null;$id('aoPromotionButton').value='Shop the collection';$id('aoPromotionImageUrl').value='';setImagePreview('');updateSaveLabel();await refreshDrafts();
+  }catch(err){console.error('[Newsletter] Promotion send failed:',err);setStatus(err.message||'Promotion failed. Check the Edge Function logs.','error');}
+  finally{sendButton.disabled=false;saveButton.disabled=false;sendButton.removeAttribute('aria-busy');}
+ });
+ updateSaveLabel();
+ refreshDrafts();
 })();
 </script>
 
@@ -8378,6 +8541,43 @@ body:not(.ao-dashboard-page-mode) {
   }
 }
 </style>
+
+<style id="ao-batch-gallery-promotion-upgrade">
+/* Product gallery: shares the site's existing theme colours and typography. */
+.ao-product-batch-preview{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:12px;max-height:360px;overflow:auto;padding:2px}
+.ao-batch-thumb{position:relative;min-width:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--soft)}
+.ao-batch-thumb img{display:block;width:100%;aspect-ratio:1/1;object-fit:cover}
+.ao-batch-thumb>span{position:absolute;top:6px;left:6px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:11px;font-weight:700}
+.ao-batch-thumb small{display:block;padding:5px 7px;color:var(--muted);font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ao-batch-progress{grid-column:1/-1;padding:12px;border:1px dashed var(--line);border-radius:9px;color:var(--muted)}
+.ao-product-gallery{min-width:0}
+.ao-product-gallery>img{display:block;width:100%;max-height:560px;aspect-ratio:4/5;object-fit:contain;background:var(--soft);border-radius:10px}
+.ao-product-gallery-thumbs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:10px;max-height:210px;overflow:auto}
+.ao-product-gallery-thumb{padding:0;overflow:hidden;border:1px solid var(--line);border-radius:7px;background:var(--soft);cursor:pointer;opacity:.72}
+.ao-product-gallery-thumb.is-active{opacity:1;border:2px solid var(--ink)}
+.ao-product-gallery-thumb img{display:block;width:100%;aspect-ratio:1/1;object-fit:cover}
+@media(max-width:640px){.ao-product-batch-preview{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.ao-product-gallery-thumbs{grid-template-columns:repeat(4,minmax(0,1fr))}.ao-product-gallery>img{max-height:420px}}
+/* Promotion composer and saved drafts. */
+.ao-promotion-actions,.ao-saved-promotions-head,.ao-promotion-draft,.ao-promotion-draft-actions{display:flex;align-items:center;gap:10px}
+.ao-promotion-library-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ao-promotion-actions{flex-wrap:wrap;margin-top:12px}
+.ao-promotion-actions .btn{min-width:150px}
+.ao-promotion-image-preview{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-top:12px}
+.ao-promotion-image-preview img{display:block;width:min(100%,340px);max-height:220px;object-fit:contain;object-position:left center;border:1px solid var(--line);border-radius:9px;background:var(--soft)}
+.ao-saved-promotions{margin-top:26px;padding-top:20px;border-top:1px solid var(--line)}
+.ao-saved-promotions-head{justify-content:space-between;align-items:flex-start;margin-bottom:12px}
+.ao-saved-promotions-head h4{margin:4px 0;font-size:16px}
+.ao-saved-promotions-head p,.ao-promotion-empty{margin:4px 0;color:var(--muted);font-size:12px}
+.ao-promotion-draft-list{display:grid;gap:8px}
+.ao-promotion-draft{justify-content:space-between;min-width:0;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+.ao-promotion-draft-copy{display:grid;gap:3px;min-width:0}
+.ao-promotion-draft-copy b{overflow-wrap:anywhere}
+.ao-promotion-draft-copy small{color:var(--muted);font-size:11px}
+.ao-promotion-draft-actions{flex-wrap:wrap;justify-content:flex-end}
+.ao-promotion-empty.is-error{color:#b42318}
+@media(max-width:560px){.ao-promotion-draft{align-items:flex-start;flex-direction:column}.ao-promotion-draft-actions{justify-content:flex-start}.ao-promotion-actions{display:grid;grid-template-columns:1fr}.ao-promotion-actions .btn{width:100%}.ao-saved-promotions-head{gap:8px}}
+</style>
+
 </body>
 <!-- AjayOutfits VERSION 95: admin can permanently delete approved or rejected reviews; existing theme tokens and typography retained. -->
 </html>
