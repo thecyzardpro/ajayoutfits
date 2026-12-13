@@ -2228,6 +2228,56 @@ html[data-theme="dark"] [class*="splash"] img {
   }
 }
 </style>
+
+<style id="ao-hero-mobile-image-fill-and-copy-fit-v3">
+/* Mobile Hero: make the image define the full section height; keep copy overlaid and scaled to fit. */
+@media (max-width:760px){
+  main.wrap > .hero{
+    position:relative!important;display:block!important;width:100%!important;
+    height:var(--ao-hero-image-height,590px)!important;
+    min-height:0!important;max-height:none!important;aspect-ratio:auto!important;
+    overflow:hidden!important;
+  }
+  main.wrap > .hero > .hero-art{
+    position:absolute!important;inset:0!important;width:100%!important;height:100%!important;
+    min-height:0!important;max-height:none!important;overflow:hidden!important;
+  }
+  main.wrap > .hero > .hero-art > img{
+    position:absolute!important;inset:0!important;display:block!important;
+    width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;
+    object-fit:contain!important;object-position:center center!important;
+  }
+  main.wrap > .hero > .hero-copy{
+    position:absolute!important;inset:0!important;width:100%!important;height:100%!important;
+    min-height:0!important;max-height:100%!important;box-sizing:border-box!important;
+    padding:clamp(18px,5vw,30px) clamp(18px,5vw,25px) clamp(24px,7vw,42px)!important;
+    display:flex!important;flex-direction:column!important;justify-content:flex-end!important;
+    align-items:flex-start!important;overflow:hidden!important;
+  }
+  main.wrap > .hero h1,main.wrap > .hero .hero-copy h1{
+    font-size:clamp(27px,7.2vw,48px)!important;line-height:.98!important;
+    letter-spacing:-.06em!important;margin:clamp(9px,2.5vw,15px) 0!important;
+    max-width:100%!important;overflow-wrap:break-word!important;
+  }
+  main.wrap > .hero .hero-copy .eyebrow,main.wrap > .hero .hero-copy .hero-slogan{
+    font-size:clamp(8px,2.2vw,10px)!important;letter-spacing:.14em!important;
+  }
+  main.wrap > .hero p,main.wrap > .hero .hero-copy p{
+    max-width:min(100%,360px)!important;font-size:clamp(11px,3vw,13px)!important;
+    line-height:1.45!important;margin:0 0 clamp(12px,3vw,18px)!important;
+    overflow-wrap:break-word!important;
+  }
+  main.wrap > .hero .hero-copy .btn,main.wrap > .hero .btn{
+    min-height:40px!important;padding:10px clamp(12px,3.5vw,18px)!important;
+    font-size:clamp(9px,2.4vw,10px)!important;gap:clamp(7px,2vw,12px)!important;
+    white-space:normal!important;max-width:100%!important;
+  }
+}
+@media(max-width:390px){
+  main.wrap > .hero > .hero-copy{padding:17px 18px 24px!important;}
+  main.wrap > .hero h1,main.wrap > .hero .hero-copy h1{font-size:clamp(25px,7vw,32px)!important;}
+}
+</style>
 </head>
 <body id="top"><div id="ao-splash" class="ao-splash" role="status" aria-live="polite"
      aria-label="Ajay Outfits is preparing your shopping experience" aria-busy="true">
