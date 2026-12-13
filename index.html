@@ -2035,7 +2035,7 @@ main.wrap > .hero > .hero-art::after{
 main.wrap > .hero > .hero-art > img{
   position:absolute!important;inset:0!important;z-index:0!important;
   display:block!important;width:100%!important;height:100%!important;
-  max-width:none!important;object-fit:contain!important;object-position:center center!important;
+  max-width:none!important;object-fit:cover!important;object-position:center 48%!important;
   filter:none!important;opacity:1!important;
 }
 main.wrap > .hero > .hero-copy{
@@ -2157,6 +2157,16 @@ html[data-theme="dark"] [class*="splash"] img {
   -webkit-filter:none!important;
   mix-blend-mode:normal!important;
   opacity:1!important;
+}
+</style>
+
+<style id="ao-hero-mobile-no-crop-final">
+/* Mobile: size the hero to the actual image ratio so the image remains complete. */
+@media (max-width:760px){
+  main.wrap > .hero{height:auto!important;min-height:0!important;aspect-ratio:var(--ao-hero-image-ratio, 1 / 1)!important;}
+  main.wrap > .hero > .hero-art{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;}
+  main.wrap > .hero > .hero-art > img{width:100%!important;height:100%!important;object-fit:contain!important;object-position:center center!important;}
+  main.wrap > .hero > .hero-copy{height:100%!important;min-height:0!important;width:100%!important;}
 }
 </style>
 </head>
@@ -8854,6 +8864,21 @@ html[data-theme="dark"] body footer.footer .footer-brand-block > a.logo.logo-bra
 }
 </style>
 
+
+<script id="ao-hero-mobile-image-ratio-final">
+(()=>{
+  const hero=document.querySelector('main.wrap > .hero');
+  const img=hero&&hero.querySelector(':scope > .hero-art > img');
+  if(!hero||!img)return;
+  const apply=()=>{
+    if(!img.naturalWidth||!img.naturalHeight)return;
+    hero.style.setProperty('--ao-hero-image-ratio',img.naturalWidth+' / '+img.naturalHeight);
+  };
+  img.addEventListener('load',apply);
+  if(img.complete)apply();
+  new MutationObserver(()=>{if(img.complete)apply();}).observe(img,{attributes:true,attributeFilter:['src','srcset','hidden']});
+})();
+</script>
 </body>
 <!-- AjayOutfits VERSION 95: admin can permanently delete approved or rejected reviews; existing theme tokens and typography retained. -->
 </html>
