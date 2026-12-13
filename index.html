@@ -2169,6 +2169,65 @@ html[data-theme="dark"] [class*="splash"] img {
   main.wrap > .hero > .hero-copy{height:100%!important;min-height:0!important;width:100%!important;}
 }
 </style>
+
+<style id="ao-hero-mobile-text-overflow-fix-v1">
+/* Small screens: preserve the full image height and let all hero copy expand naturally. */
+@media(max-width:760px){
+  main.wrap > .hero{height:auto!important;min-height:var(--ao-hero-image-height,590px)!important;aspect-ratio:auto!important;overflow:visible!important;}
+  main.wrap > .hero > .hero-art{position:absolute!important;top:0!important;left:0!important;right:0!important;bottom:auto!important;width:100%!important;height:var(--ao-hero-image-height,590px)!important;min-height:0!important;overflow:hidden!important;}
+  main.wrap > .hero > .hero-art > img{position:absolute!important;inset:0!important;display:block!important;width:100%!important;height:100%!important;max-width:none!important;object-fit:contain!important;object-position:top center!important;}
+  main.wrap > .hero > .hero-art::after{position:absolute!important;inset:0!important;}
+  main.wrap > .hero > .hero-copy{position:relative!important;width:100%!important;height:auto!important;min-height:var(--ao-hero-image-height,590px)!important;box-sizing:border-box!important;padding:34px 25px 76px!important;justify-content:flex-end!important;overflow:visible!important;}
+  main.wrap > .hero h1,main.wrap > .hero .hero-copy h1{overflow-wrap:anywhere!important;max-width:100%!important;}
+  main.wrap > .hero p{max-width:100%!important;overflow-wrap:anywhere!important;}
+}
+@media(max-width:390px){main.wrap > .hero > .hero-copy{padding:28px 20px 68px!important;}}
+</style>
+<style id="ao-hero-mobile-typography-fit-v2">
+/* Responsive type only: keep the existing hero composition, image, themes and controls. */
+@media (max-width:760px){
+  main.wrap > .hero h1,
+  main.wrap > .hero .hero-copy h1{
+    font-size:clamp(34px,8vw,58px)!important;
+    line-height:.96!important;
+    letter-spacing:-.06em!important;
+    max-width:100%!important;
+    overflow-wrap:break-word!important;
+    word-break:normal!important;
+    margin:clamp(12px,3.5vw,20px) 0 clamp(12px,3.5vw,16px)!important;
+  }
+  main.wrap > .hero .hero-copy .eyebrow,
+  main.wrap > .hero .hero-copy .hero-slogan{
+    font-size:clamp(8px,2.4vw,10px)!important;
+    letter-spacing:clamp(.08em,.22vw,.18em)!important;
+    max-width:100%!important;
+  }
+  main.wrap > .hero p,
+  main.wrap > .hero .hero-copy p{
+    font-size:clamp(12px,3.5vw,14px)!important;
+    line-height:1.55!important;
+    max-width:100%!important;
+    overflow-wrap:break-word!important;
+  }
+  main.wrap > .hero .hero-copy .btn,
+  main.wrap > .hero .btn{
+    max-width:100%!important;
+    box-sizing:border-box!important;
+    white-space:normal!important;
+    font-size:clamp(9px,2.5vw,10px)!important;
+    padding:12px clamp(12px,3.5vw,20px)!important;
+    gap:clamp(8px,2.5vw,14px)!important;
+  }
+}
+@media (max-width:390px){
+  main.wrap > .hero h1,
+  main.wrap > .hero .hero-copy h1{
+    font-size:clamp(28px,8.4vw,34px)!important;
+    line-height:1!important;
+    letter-spacing:-.055em!important;
+  }
+}
+</style>
 </head>
 <body id="top"><div id="ao-splash" class="ao-splash" role="status" aria-live="polite"
      aria-label="Ajay Outfits is preparing your shopping experience" aria-busy="true">
@@ -8876,6 +8935,24 @@ html[data-theme="dark"] body footer.footer .footer-brand-block > a.logo.logo-bra
   };
   img.addEventListener('load',apply);
   if(img.complete)apply();
+  new MutationObserver(()=>{if(img.complete)apply();}).observe(img,{attributes:true,attributeFilter:['src','srcset','hidden']});
+})();
+</script>
+
+<script id="ao-hero-mobile-natural-height-fix-v1">
+(()=>{
+  const hero=document.querySelector('main.wrap > .hero');
+  const img=hero&&hero.querySelector(':scope > .hero-art > img');
+  if(!hero||!img)return;
+  const apply=()=>{
+    if(!img.naturalWidth||!img.naturalHeight)return;
+    const width=hero.getBoundingClientRect().width;
+    if(width>0)hero.style.setProperty('--ao-hero-image-height',Math.ceil(width*img.naturalHeight/img.naturalWidth)+'px');
+  };
+  img.addEventListener('load',apply);
+  if(img.complete)apply();
+  if(typeof ResizeObserver!=='undefined'){const ro=new ResizeObserver(apply);ro.observe(hero);}
+  else window.addEventListener('resize',apply,{passive:true});
   new MutationObserver(()=>{if(img.complete)apply();}).observe(img,{attributes:true,attributeFilter:['src','srcset','hidden']});
 })();
 </script>
