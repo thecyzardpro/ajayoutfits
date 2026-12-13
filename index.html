@@ -5120,7 +5120,7 @@ body.ao-dashboard-page-mode{overflow:hidden}body.ao-dashboard-page-mode>.wrap,bo
 }
 </style>
 <script id="ao-admin-seller-pages">(()=>{
- const $=s=>document.querySelector(s);
+ const $=(s,root=document)=>root.querySelector(s);
  let activePage=null,movedBox=null,originalParent=null,originalNext=null;
  function ensurePage(){let page=$('#aoStandaloneDashboard');if(!page){page=document.createElement('section');page.id='aoStandaloneDashboard';page.setAttribute('aria-live','polite');page.innerHTML='<div class="ao-page-shell"><div class="ao-page-toolbar"><div><span class="eyebrow">AJAY OUTFITS WORKSPACE</span><h1 id="aoStandaloneTitle">Workspace</h1><p id="aoStandaloneSubtitle" style="color:var(--muted);margin:0">Manage your store.</p></div><button type="button" class="btn light" id="aoStandaloneBack">← Back to storefront</button></div><div class="ao-page-content" id="aoStandaloneContent"></div></div>';document.body.appendChild(page);$('#aoStandaloneBack').addEventListener('click',()=>closePage());window.addEventListener('popstate',()=>{if(activePage)closePage(true)});}return page;}
  function closePage(fromPop=false){if(!activePage)return;const page=ensurePage();if(movedBox&&originalParent){movedBox.classList.remove('ao-moved-page-box');originalParent.insertBefore(movedBox,originalNext&&originalNext.parentNode===originalParent?originalNext:null);movedBox=null;}page.classList.remove('show','ao-store-management-page');document.body.classList.remove('ao-dashboard-page-mode');if(activePage==='orders')$('#aoStandaloneContent').replaceChildren();activePage=null;if(!fromPop&&location.hash.startsWith('#ao-page-'))history.back();}
@@ -8745,6 +8745,14 @@ body:not(.ao-dashboard-page-mode) {
       const ordersPanel = $('[data-workspace-page="orders"]', adminBox);
       const ordersHeading = Array.from(adminBox.querySelectorAll(':scope > h3')).find((node) => /recent orders/i.test(node.textContent));
       if (ordersHeading && ordersPanel) ordersPanel.insertBefore(ordersHeading, $('#adminOrderList', ordersPanel));
+      // The legacy list is intentionally hidden in the standalone dashboard. Mount
+      // the live staff-order renderer in this dedicated Admin Orders page instead.
+      if (ordersPanel && !$('#aoAdminOrdersLive', ordersPanel)) {
+        const liveOrders = document.createElement('div');
+        liveOrders.id = 'aoAdminOrdersLive';
+        liveOrders.className = 'admin-list';
+        ordersPanel.appendChild(liveOrders);
+      }
       const productHeading = Array.from(adminBox.querySelectorAll(':scope > h3')).find((node) => /add a product/i.test(node.textContent));
       if (productHeading && productsPanel) productsPanel.insertBefore(productHeading, $('#addProductForm', productsPanel));
     }
@@ -8772,6 +8780,17 @@ body:not(.ao-dashboard-page-mode) {
       if (addHeading && listingPanel) listingPanel.insertBefore(addHeading, $('#sellerProductForm', listingPanel));
       if (listingsHeading && listingsPanel) listingsPanel.insertBefore(listingsHeading, $('#sellerDashListing', listingsPanel));
       if (ordersHeading && ordersPanel) ordersPanel.insertBefore(ordersHeading, $('#sellerDashOrderList', ordersPanel));
+      // Keep the original seller list hidden, but mount the live seller renderer
+      // inside the dedicated Orders page so fulfilment controls remain functional.
+      if (ordersPanel) {
+        let liveOrders = $('#aoSellerOrdersLive', sellerBox);
+        if (!liveOrders) {
+          liveOrders = document.createElement('div');
+          liveOrders.id = 'aoSellerOrdersLive';
+          liveOrders.className = 'admin-list';
+        }
+        ordersPanel.appendChild(liveOrders);
+      }
     }
   }
 
