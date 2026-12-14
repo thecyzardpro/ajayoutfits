@@ -104,11 +104,16 @@ button{font:inherit}
 .brand-wordmark{display:flex;flex-direction:column;gap:2px;min-width:0}
 .brand-wordmark strong{font-family:var(--ao-display);font-size:20px;font-weight:650;line-height:1.05;letter-spacing:.025em}
 .brand-wordmark small{font-size:9px;line-height:1.35;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
-.header-actions{display:flex;align-items:center;gap:12px}
+.header-actions{display:flex;align-items:center;gap:16px}
+.currency-switch{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:10px;font-weight:750;letter-spacing:.06em}
+.currency-switch select{appearance:none;-webkit-appearance:none;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:var(--ink);font:inherit;font-size:10px;font-weight:850;letter-spacing:.04em;padding:5px 17px 5px 2px;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 7px) 50%,calc(100% - 3px) 50%;background-size:4px 4px;background-repeat:no-repeat}
+.currency-switch select option{background:var(--bg);color:var(--ink)}
+.currency-icon{display:inline-flex;align-items:center}.currency-icon svg{display:block}.currency-rate{font-size:9px;color:var(--muted);letter-spacing:0}
 .backlink{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;transition:color .18s}
 .backlink:hover{color:var(--ink)}
-.theme-button{width:40px;height:40px;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;background:var(--panel);color:var(--ink);cursor:pointer;font-size:16px;transition:background .18s,border-color .18s,transform .18s}
-.theme-button:hover{transform:translateY(-1px);border-color:var(--accent)}
+.theme-button{width:28px;height:32px;display:grid;place-items:center;padding:0;border:0;border-radius:0;background:transparent;color:var(--ink);cursor:pointer;transition:opacity .18s}
+.theme-button:hover{opacity:.68}
+.theme-glyph{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 .theme-button:focus-visible,.backlink:focus-visible,.brandmark:focus-visible,.button:focus-visible{outline:2px solid var(--focus);outline-offset:4px}
 .main{padding-bottom:24px}
 .breadcrumbs{display:flex;align-items:center;flex-wrap:wrap;gap:9px;padding:28px 0 18px;color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
@@ -122,15 +127,15 @@ button{font:inherit}
 .product-image-fallback img{width:min(42%,220px);height:auto;max-height:220px;object-fit:contain;opacity:.7}
 .product-info{min-width:0;padding:clamp(8px,2vw,26px) 0}
 .product-kicker{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.2em;text-transform:uppercase}
-.product-kicker:before{content:"";width:24px;height:1px;background:var(--accent)}
+.product-kicker:before{content:none;display:none}
 h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66px);font-weight:600;line-height:.99;letter-spacing:-.045em;text-wrap:balance;overflow-wrap:anywhere}
 .product-category{color:var(--muted);font-size:12px;letter-spacing:.09em;text-transform:uppercase}
 .price-block{display:flex;align-items:baseline;flex-wrap:wrap;gap:10px;margin:30px 0 10px}
 .price{font-size:clamp(25px,3vw,34px);font-weight:750;line-height:1.1;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
 .price-note{color:var(--muted);font-size:10px;letter-spacing:.08em;text-transform:uppercase}
-.stock{display:inline-flex;align-items:center;gap:9px;margin:12px 0 24px;font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
-.stock:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 0 4px color-mix(in srgb,currentColor 12%,transparent)}
-.available{color:#27834c}.unavailable{color:#bd8745}
+.stock{display:block;margin:12px 0 24px;color:var(--muted);font-size:10px;font-weight:750;letter-spacing:.1em;text-transform:uppercase}
+.stock:before{content:none!important;display:none!important}
+.available,.unavailable{color:var(--muted)}
 .description-wrap{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:22px 0;margin:6px 0 24px}
 .description-label{display:block;margin-bottom:9px;color:var(--muted);font-size:9px;font-weight:800;letter-spacing:.18em;text-transform:uppercase}
 .description{margin:0;color:var(--muted);font-size:14px;line-height:1.85;white-space:pre-line;overflow-wrap:anywhere}
@@ -138,7 +143,7 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
 .button{min-height:50px;display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:13px 18px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);font-size:9px;font-weight:850;letter-spacing:.13em;text-align:center;text-transform:uppercase;transition:transform .18s,opacity .18s,background .18s,color .18s}
 .button:hover{transform:translateY(-2px);opacity:.88}
 .button.secondary{background:transparent;color:var(--ink);border-color:var(--line)}
-.service-notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:28px}
+.service-notes{display:none!important}
 .service-note{display:flex;align-items:flex-start;gap:10px;padding:13px 12px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 72%,transparent)}
 .service-note svg{width:17px;height:17px;flex:0 0 17px;stroke:var(--muted);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .service-note span{display:block;color:var(--muted);font-size:10px;line-height:1.5}
@@ -156,7 +161,7 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
   .shell{width:92%}.announcement{font-size:8px;letter-spacing:.13em}
   .header-inner{min-height:64px;gap:10px}.brandmark{gap:7px}.brandmark img{width:39px;height:39px;flex-basis:39px}
   .brand-wordmark strong{font-size:15px}.brand-wordmark small{font-size:7px;letter-spacing:.1em}
-  .header-actions{gap:8px}.backlink{font-size:8px;letter-spacing:.07em}.theme-button{width:36px;height:36px}
+  .header-actions{gap:10px}.backlink{font-size:8px;letter-spacing:.07em}.theme-button{width:24px;height:30px}.currency-switch{gap:4px;font-size:9px}.currency-switch select{font-size:9px;min-width:54px;padding-right:14px}.currency-rate{display:none}
   .breadcrumbs{padding:20px 0 14px;font-size:9px;gap:7px}
   .product-layout{grid-template-columns:1fr;gap:20px;padding:0 0 48px}
   .gallery{border-radius:3px}.product-image{min-height:0;max-height:620px;aspect-ratio:4/4.7}
@@ -183,8 +188,9 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
       <span class="brand-wordmark"><strong>AJAY OUTFITS</strong><small>The home for the stylish you</small></span>
     </a>
     <div class="header-actions">
-      <a class="backlink" href="${SITE}/">Back to store <span aria-hidden="true">↗</span></a>
-      <button class="theme-button" id="aoSeoThemeButton" type="button" aria-label="Change theme" title="Change theme">◐</button>
+      <a class="backlink" href="${SITE}/">Back to store</a>
+      <label class="currency-switch" aria-label="Display currency"><span class="currency-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.5 9h17M3.5 15h17M12 3c2.3 2.4 3.4 5.4 3.4 9s-1.1 6.6-3.4 9c-2.3-2.4-3.4-5.4-3.4-9S9.7 3 12 3Z"/></svg></span><span>Currency</span><select id="aoSeoCurrencySelect" aria-label="Choose currency"><option value="USD">USD $</option><option value="TZS">TZS TSh</option></select><span class="currency-rate" id="aoSeoCurrencyRate" aria-live="polite"></span></label>
+      <button class="theme-button" id="aoSeoThemeButton" type="button" aria-label="Change theme" title="Change theme"><svg class="theme-glyph" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="12" rx="2"></rect><path d="M8 20h8M12 16v4"></path></svg></button>
     </div>
   </div>
 </header>
@@ -205,7 +211,7 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
           <meta itemprop="priceCurrency" content="${currency}">
           <meta itemprop="price" content="${price.toFixed(2)}">${esc(formattedPrice)}
         </div>
-        <span class="price-note">Store price · ${currency}</span>
+        <span class="price-note" id="aoSeoPriceNote">Store price · USD</span>
       </div>
       <p class="stock ${stockClass}">${stockText}</p>
       <div class="description-wrap">
@@ -213,18 +219,8 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
         <div class="description" itemprop="description">${esc(safeDesc)}</div>
       </div>
       <div class="actions">
-        <a class="button" href="${esc(storeProductUrl)}">View product in store <span aria-hidden="true">↗</span></a>
+        <a class="button" href="${esc(storeProductUrl)}">View product in store</a>
         <a class="button secondary" href="${SITE}/#shop">Continue shopping</a>
-      </div>
-      <div class="service-notes">
-        <div class="service-note">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7z"/><circle cx="7" cy="19" r="1.5"/><circle cx="18" cy="19" r="1.5"/></svg>
-          <span><strong>Shopping made simple</strong>Continue securely on the Ajay Outfits store.</span>
-        </div>
-        <div class="service-note">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5c0 4.5-2.9 8-7 10-4.1-2-7-5.5-7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>
-          <span><strong>Live catalogue</strong>Product details are served from the store catalogue.</span>
-        </div>
       </div>
     </div>
   </article>
@@ -234,20 +230,28 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
   </section>
 </main>
 <footer class="site-footer">
-  <div class="shell footer-inner"><span>© ${new Date().getUTCFullYear()} Ajay Outfits. All rights reserved.</span><a href="${SITE}/">Visit the official store ↗</a></div>
+  <div class="shell footer-inner"><span>© ${new Date().getUTCFullYear()} Ajay Outfits. All rights reserved.</span><a href="${SITE}/">Visit the official store</a></div>
 </footer>
 <script>
 (function(){
-  var key="ajay_outfits:ao_theme",root=document.documentElement,button=document.getElementById("aoSeoThemeButton");
-  function apply(mode){
-    if(mode==="light"||mode==="dark")root.setAttribute("data-theme",mode);else root.removeAttribute("data-theme");
-    if(button){button.textContent=mode==="dark"?"☼":mode==="light"?"◑":"◐";button.setAttribute("aria-label","Theme: "+(mode||"system default")+". Change theme");button.title="Theme: "+(mode||"system default")+". Click to change"}
-    var meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.setAttribute("content",mode==="dark"?"#101114":"#f8f8f6");
-  }
-  var mode="default";try{mode=localStorage.getItem(key)||"default"}catch(_){}
-  if(!["default","light","dark"].includes(mode))mode="default";
-  apply(mode);
-  if(button)button.addEventListener("click",function(){mode=mode==="default"?"light":mode==="light"?"dark":"default";try{localStorage.setItem(key,mode)}catch(_){}apply(mode)});
+  'use strict';
+  var root=document.documentElement,themeButton=document.getElementById('aoSeoThemeButton');
+  var themeIcons={default:'<rect x="3.5" y="4" width="17" height="12" rx="2"></rect><path d="M8 20h8M12 16v4"></path>',light:'<circle cx="12" cy="12" r="3.7"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l-1.42 1.42M17.65 6.35l1.42-1.42"></path>',dark:'<path d="M20.2 15.2A8.5 8.5 0 0 1 8.8 3.8 8.6 8.6 0 1 0 20.2 15.2Z"></path>'};
+  function applyTheme(mode){mode=['default','light','dark'].includes(mode)?mode:'default';if(mode==='default')root.removeAttribute('data-theme');else root.setAttribute('data-theme',mode);try{localStorage.setItem('ao_theme',mode)}catch(_){}if(themeButton){themeButton.innerHTML='<svg class="theme-glyph" viewBox="0 0 24 24" aria-hidden="true">'+themeIcons[mode]+'</svg>';var label=mode==='default'?'Ajay Outfits default':mode==='light'?'Light theme':'Dark theme';themeButton.setAttribute('aria-label','Theme: '+label);themeButton.title='Theme: '+label+' click to change';themeButton.setAttribute('aria-pressed',String(mode!=='default'));}var meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.setAttribute('content',mode==='dark'?'#101114':'#f8f8f6');}
+  var mode='default';try{mode=localStorage.getItem('ao_theme')||'default'}catch(_){}applyTheme(mode);
+  if(themeButton)themeButton.addEventListener('click',function(){var current;try{current=localStorage.getItem('ao_theme')||'default'}catch(_){current=mode}applyTheme(current==='default'?'light':current==='light'?'dark':'default')});
+  var C='ao_display_currency_v1',R='ao_usd_tzs_rate_v1',T='ao_usd_tzs_rate_time_v1';
+  var state={currency:'USD',rate:0,updatedAt:0};
+  try{state.currency=localStorage.getItem(C)==='TZS'?'TZS':'USD';state.rate=Number(localStorage.getItem(R))||0;state.updatedAt=Number(localStorage.getItem(T))||0}catch(_){}
+  if(!(state.rate>0))state.currency='USD';
+  var select=document.getElementById('aoSeoCurrencySelect'),priceEl=document.querySelector('.price'),note=document.getElementById('aoSeoPriceNote'),rateEl=document.getElementById('aoSeoCurrencyRate');
+  var usd=${JSON.stringify(price)};
+  function format(){var value=state.currency==='TZS'?usd*state.rate:usd;if(state.currency==='TZS'&&!(state.rate>0)){priceEl.textContent=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(usd);note.textContent='Store price · USD';return;}priceEl.textContent=state.currency==='TZS'?new Intl.NumberFormat('en-TZ',{style:'currency',currency:'TZS',maximumFractionDigits:0}).format(value).replace('TZS','TSh'):new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(value);note.textContent='Store price · '+state.currency;if(rateEl)rateEl.textContent=state.rate>0?(state.currency==='TZS'?'1 USD ≈ TSh '+new Intl.NumberFormat('en-US',{maximumFractionDigits:1}).format(state.rate):'Live rate'):'Rate unavailable';}
+  function setCurrency(value){state.currency=value==='TZS'&&state.rate>0?'TZS':'USD';try{localStorage.setItem(C,state.currency)}catch(_){}if(select)select.value=state.currency;format();}
+  if(select){select.value=state.currency==='TZS'&&state.rate>0?'TZS':'USD';select.addEventListener('change',function(){setCurrency(select.value)});}format();
+  async function loadRate(){try{var response=await fetch('https://open.er-api.com/v6/latest/USD',{cache:'no-store'});if(!response.ok)throw new Error('rate request failed');var data=await response.json(),rate=Number(data&&data.rates&&data.rates.TZS);if(data.result!=='success'||!(rate>0)||!Number.isFinite(rate))throw new Error('invalid rate');state.rate=rate;state.updatedAt=Date.now();try{localStorage.setItem(R,String(rate));localStorage.setItem(T,String(state.updatedAt))}catch(_){}if(select)select.querySelector('option[value="TZS"]').disabled=false;format();}catch(_){if(select)select.querySelector('option[value="TZS"]').disabled=!(state.rate>0);if(!(state.rate>0))setCurrency('USD');format();}}
+  if(select&&state.rate<=0)select.querySelector('option[value="TZS"]').disabled=true;loadRate();window.setInterval(loadRate,15*60*1000);
+  window.addEventListener('storage',function(e){if(e.key===C){state.currency=e.newValue==='TZS'?'TZS':'USD';if(select)select.value=state.currency;format()}if(e.key===R||e.key===T){try{state.rate=Number(localStorage.getItem(R))||state.rate;state.updatedAt=Number(localStorage.getItem(T))||state.updatedAt}catch(_){}if(select)select.querySelector('option[value="TZS"]').disabled=!(state.rate>0);format()}if(e.key==='ao_theme')applyTheme(e.newValue||'default');});
 })();
 </script>
 </body></html>`;
