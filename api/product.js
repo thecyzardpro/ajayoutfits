@@ -186,7 +186,6 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
 </style>
 </head>
 <body>
-<div class="announcement">THE HOME FOR THE STYLISH YOU</div>
 <header class="site-header">
   <div class="shell header-inner">
     <a class="brandmark" href="${SITE}/" aria-label="Ajay Outfits home">
