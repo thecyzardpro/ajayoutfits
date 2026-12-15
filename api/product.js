@@ -8,8 +8,8 @@ const {
   esc
 } = require('../lib/ao-seo');
 
-// Keep the active Christmas storefront logo and render its artwork without a surrounding surface.
-const BRAND_LOGO = 'https://dffhwmlojjosgspzwtzj.supabase.co/storage/v1/object/public/brand-assets/Ajay-Outfits-Christmas-Hanger-Icon-2026.png';
+// Use the root favicon consistently for the product page logo and browser icon.
+const BRAND_LOGO = '/favicon.png';
 const BRAND_FAVICON = '/favicon.png';
 
 function safeImage(value) {
