@@ -1,7 +1,7 @@
 const {
   SITE,
-  BRAND_LOGO = 'https://dffhwmlojjosgspzwtzj.supabase.co/storage/v1/object/public/brand-assets/Ajay-Outfits-Christmas-Hanger-Icon-2026.png';
-BRAND_FAVICON = '/favicon.png';
+  BRAND_LOGO = 'https://dffhwmlojjosgspzwtzj.supabase.co/storage/v1/object/public/brand-assets/Ajay-Outfits-Christmas-Hanger-Icon-2026.png',
+BRAND_FAVICON = '/favicon.png',
   getProduct,
   productSchema,
   productDescription,
