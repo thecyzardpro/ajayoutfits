@@ -1,5 +1,7 @@
 const {
   SITE,
+  BRAND_LOGO = 'https://dffhwmlojjosgspzwtzj.supabase.co/storage/v1/object/public/brand-assets/Ajay-Outfits-Christmas-Hanger-Icon-2026.png';
+BRAND_FAVICON = '/favicon.png';
   getProduct,
   productSchema,
   productDescription,
@@ -8,27 +10,9 @@ const {
   esc
 } = require('../lib/ao-seo');
 
-// Keep the active Christmas storefront logo and render its artwork without a surrounding surface.
-const BRAND_LOGO = 'https://dffhwmlojjosgspzwtzj.supabase.co/storage/v1/object/public/brand-assets/Ajay-Outfits-Christmas-Hanger-Icon-2026.png';
-const BRAND_FAVICON = '/favicon.png';
-
 function safeImage(value) {
   const url = String(value || '').trim();
   return /^https?:\/\//i.test(url) && !/^https?:\/\/(?:www\.)?placehold\.co(?:\/|$)/i.test(url) ? url : '';
-}
-
-// The seasonal brand mark may also be stored in a product's image fields.
-// Never treat that branding asset as a real product photograph.
-function isBrandLogo(value) {
-  const candidate = String(value || '').trim();
-  if (!candidate) return false;
-  try {
-    const candidateUrl = new URL(candidate);
-    const brandUrl = new URL(BRAND_LOGO);
-    return candidateUrl.origin === brandUrl.origin && candidateUrl.pathname === brandUrl.pathname;
-  } catch (_) {
-    return candidate.split(/[?#]/, 1)[0] === BRAND_LOGO.split(/[?#]/, 1)[0];
-  }
 }
 
 function renderProductPage(product) {
@@ -45,13 +29,13 @@ function renderProductPage(product) {
     ? Math.max(0, trackedStock - Math.max(0, reservedStock)) : 0;
   const available = availableStock > 0;
   const gallery = [...new Set([
-    product.image,
-    ...(Array.isArray(product.images) ? product.images : [])
-  ].map(safeImage).filter(url => url && !isBrandLogo(url)))];
+    safeImage(product.image),
+    ...(Array.isArray(product.images) ? product.images.map(safeImage) : [])
+  ].filter(Boolean))];
   const image = gallery[0] || BRAND_LOGO;
   const imageMarkup = gallery.length
     ? `<img class="product-image" src="${esc(image)}" alt="${esc(name)} by ${esc(brand)}" fetchpriority="high" decoding="async">`
-    : `<div class="product-image-fallback" role="img" aria-label="Ajay Outfits hanger logo"><img src="${esc(BRAND_LOGO)}" alt="Ajay Outfits hanger logo" decoding="async"></div>`;
+    : `<div class="product-image-fallback" role="img" aria-label="Ajay Outfits product image unavailable"><img src="${esc(BRAND_LOGO)}" alt="Ajay Outfits hanger logo"></div>`;
   const schema = productSchema(product);
   if (gallery.length) schema.image = gallery; else delete schema.image;
   schema.mainEntityOfPage = { '@type': 'WebPage', '@id': url };
@@ -81,8 +65,7 @@ function renderProductPage(product) {
 <meta name="description" content="${esc(description)}">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
 <link rel="canonical" href="${esc(url)}">
-<link rel="icon" type="image/png" sizes="512x512" href="${BRAND_FAVICON}">
-<link rel="apple-touch-icon" sizes="180x180" href="${BRAND_FAVICON}">
+<link rel="icon" type="image/png" href="${esc(BRAND_LOGO)}">
 <link rel="preconnect" href="https://dffhwmlojjosgspzwtzj.supabase.co" crossorigin>
 <meta property="og:site_name" content="Ajay Outfits">
 <meta property="og:title" content="${esc(name)} | ${esc(brand)} | Ajay Outfits">
@@ -118,7 +101,7 @@ button{font:inherit}
 .site-header{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
 .header-inner{min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:20px}
 .brandmark{display:inline-flex;align-items:center;gap:10px;min-width:0;color:var(--ink)}
-.brandmark img{display:block;width:48px;height:48px;flex:0 0 48px;object-fit:contain;object-position:center;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;filter:none!important;mix-blend-mode:normal}
+.brandmark img{display:block;width:48px;height:48px;flex:0 0 48px;object-fit:contain;object-position:center}
 .brand-wordmark{display:flex;flex-direction:column;gap:2px;min-width:0}
 .brand-wordmark strong{font-family:var(--ao-display);font-size:20px;font-weight:650;line-height:1.05;letter-spacing:.025em}
 .brand-wordmark small{font-size:9px;line-height:1.35;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
@@ -141,10 +124,8 @@ button{font:inherit}
 .gallery{position:relative;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:4px;background:var(--soft);box-shadow:var(--shadow)}
 .gallery:after{content:"";position:absolute;inset:0;pointer-events:none;border:1px solid rgba(255,255,255,.12)}
 .product-image{display:block;width:100%;height:auto;max-height:780px;min-height:420px;aspect-ratio:4/5;object-fit:contain;object-position:center;background:var(--soft)}
-.gallery.logo-only-gallery{overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none}
-.gallery.logo-only-gallery:after{display:none}
-.product-image-fallback{min-height:0;aspect-ratio:4/5;display:grid;place-items:center;padding:0;background:transparent!important;border:0;box-shadow:none}
-.product-image-fallback img{display:block;width:min(42%,220px);height:auto;max-height:220px;object-fit:contain;object-position:center;opacity:1;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;filter:none!important;-webkit-filter:none!important;mix-blend-mode:normal}
+.product-image-fallback{min-height:420px;aspect-ratio:4/5;display:grid;place-items:center;padding:40px;background:var(--soft)}
+.product-image-fallback img{width:min(42%,220px);height:auto;max-height:220px;object-fit:contain;opacity:.7}
 .product-info{min-width:0;padding:clamp(8px,2vw,26px) 0}
 .product-kicker{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.2em;text-transform:uppercase}
 .product-kicker:before{content:none;display:none}
@@ -169,7 +150,7 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
 .service-note span{display:block;color:var(--muted);font-size:10px;line-height:1.5}
 .service-note strong{display:block;margin-bottom:2px;color:var(--ink);font-size:9px;letter-spacing:.08em;text-transform:uppercase}
 .brand-promise{display:flex;align-items:center;gap:18px;margin:8px 0 50px;padding:22px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.brand-promise img{display:block;width:42px;height:42px;object-fit:contain;opacity:1;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;filter:none!important;mix-blend-mode:normal}
+.brand-promise img{width:42px;height:42px;object-fit:contain;opacity:.82}
 .brand-promise strong{display:block;font-family:var(--ao-display);font-size:20px;font-weight:600;letter-spacing:-.015em}
 .brand-promise span{display:block;color:var(--muted);font-size:11px}
 .site-footer{border-top:1px solid var(--line);background:color-mix(in srgb,var(--panel) 78%,transparent)}
@@ -220,23 +201,21 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
     <a href="${SITE}/#shop">${esc(category)}</a><span class="separator" aria-hidden="true">/</span>
     <span aria-current="page">${esc(name)}</span>
   </nav>
-  <article class="product-layout" itemscope itemtype="https://schema.org/Product">
-    <div class="gallery${gallery.length ? '' : ' logo-only-gallery'}">${imageMarkup}</div>
+  <article class="product-layout">
+    <div class="gallery">${imageMarkup}</div>
     <div class="product-info">
       <div class="product-kicker">${esc(brand)}</div>
-      <h1 itemprop="name">${esc(name)}</h1>
+      <h1>${esc(name)}</h1>
       <div class="product-category">${esc(category)}</div>
       <div class="price-block">
-        <div class="price" itemprop="offers" itemscope itemtype="https://schema.org/Offer">
-          <meta itemprop="priceCurrency" content="${currency}">
-          <meta itemprop="price" content="${price.toFixed(2)}">${esc(formattedPrice)}
+        <div class="price">${esc(formattedPrice)}
         </div>
         <span class="price-note" id="aoSeoPriceNote">Store price · USD</span>
       </div>
       <p class="stock ${stockClass}">${stockText}</p>
       <div class="description-wrap">
         <span class="description-label">Product details</span>
-        <div class="description" itemprop="description">${esc(safeDesc)}</div>
+        <div class="description">${esc(safeDesc)}</div>
       </div>
       <div class="actions">
         <a class="button" href="${esc(storeProductUrl)}">View product in store</a>
