@@ -1,6 +1,6 @@
-
 const {
   SITE,
+  BRAND_LOGO,
   getProduct,
   productSchema,
   productDescription,
@@ -8,10 +8,6 @@ const {
   plain,
   esc
 } = require('../lib/ao-seo');
-
-// Active Christmas logo. Keep the existing root favicon separate.
-const CHRISTMAS_BRAND_LOGO = 'https://dffhwmlojjosgspzwtzj.supabase.co/storage/v1/object/public/brand-assets/Ajay-Outfits-Christmas-Hanger-Icon-2026.png';
-const BRAND_FAVICON = '/favicon.png';
 
 function safeImage(value) {
   const url = String(value || '').trim();
@@ -35,10 +31,10 @@ function renderProductPage(product) {
     safeImage(product.image),
     ...(Array.isArray(product.images) ? product.images.map(safeImage) : [])
   ].filter(Boolean))];
-  const image = gallery[0] || CHRISTMAS_BRAND_LOGO;
+  const image = gallery[0] || BRAND_LOGO;
   const imageMarkup = gallery.length
     ? `<img class="product-image" src="${esc(image)}" alt="${esc(name)} by ${esc(brand)}" fetchpriority="high" decoding="async">`
-    : `<div class="product-image-fallback" role="img" aria-label="Ajay Outfits hanger logo"><img src="${esc(CHRISTMAS_BRAND_LOGO)}" alt="Ajay Outfits hanger logo" decoding="async"></div>`;
+    : `<div class="product-image-fallback" role="img" aria-label="Ajay Outfits product image unavailable"><img src="${esc(BRAND_LOGO)}" alt="Ajay Outfits hanger logo"></div>`;
   const schema = productSchema(product);
   if (gallery.length) schema.image = gallery; else delete schema.image;
   schema.mainEntityOfPage = { '@type': 'WebPage', '@id': url };
@@ -68,8 +64,7 @@ function renderProductPage(product) {
 <meta name="description" content="${esc(description)}">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
 <link rel="canonical" href="${esc(url)}">
-<link rel="icon" type="image/png" sizes="512x512" href="${BRAND_FAVICON}">
-<link rel="apple-touch-icon" sizes="180x180" href="${BRAND_FAVICON}">
+<link rel="icon" type="image/png" href="${esc(BRAND_LOGO)}">
 <link rel="preconnect" href="https://dffhwmlojjosgspzwtzj.supabase.co" crossorigin>
 <meta property="og:site_name" content="Ajay Outfits">
 <meta property="og:title" content="${esc(name)} | ${esc(brand)} | Ajay Outfits">
@@ -105,7 +100,7 @@ button{font:inherit}
 .site-header{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
 .header-inner{min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:20px}
 .brandmark{display:inline-flex;align-items:center;gap:10px;min-width:0;color:var(--ink)}
-.brandmark img{display:block;width:48px;height:48px;flex:0 0 48px;object-fit:contain;object-position:center;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;filter:none!important;-webkit-filter:none!important;mix-blend-mode:normal!important;opacity:1!important}
+.brandmark img{display:block;width:48px;height:48px;flex:0 0 48px;object-fit:contain;object-position:center}
 .brand-wordmark{display:flex;flex-direction:column;gap:2px;min-width:0}
 .brand-wordmark strong{font-family:var(--ao-display);font-size:20px;font-weight:650;line-height:1.05;letter-spacing:.025em}
 .brand-wordmark small{font-size:9px;line-height:1.35;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
@@ -128,10 +123,8 @@ button{font:inherit}
 .gallery{position:relative;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:4px;background:var(--soft);box-shadow:var(--shadow)}
 .gallery:after{content:"";position:absolute;inset:0;pointer-events:none;border:1px solid rgba(255,255,255,.12)}
 .product-image{display:block;width:100%;height:auto;max-height:780px;min-height:420px;aspect-ratio:4/5;object-fit:contain;object-position:center;background:var(--soft)}
-.gallery.logo-only-gallery{overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none}
-.gallery.logo-only-gallery:after{display:none}
-.product-image-fallback{min-height:0;aspect-ratio:4/5;display:grid;place-items:center;padding:0;background:transparent!important;border:0;box-shadow:none}
-.product-image-fallback img{display:block;width:48px;height:48px;max-height:none;object-fit:contain;opacity:1;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;filter:none!important;-webkit-filter:none!important;mix-blend-mode:normal!important}
+.product-image-fallback{min-height:420px;aspect-ratio:4/5;display:grid;place-items:center;padding:40px;background:var(--soft)}
+.product-image-fallback img{width:min(42%,220px);height:auto;max-height:220px;object-fit:contain;opacity:.7}
 .product-info{min-width:0;padding:clamp(8px,2vw,26px) 0}
 .product-kicker{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.2em;text-transform:uppercase}
 .product-kicker:before{content:none;display:none}
@@ -156,7 +149,7 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
 .service-note span{display:block;color:var(--muted);font-size:10px;line-height:1.5}
 .service-note strong{display:block;margin-bottom:2px;color:var(--ink);font-size:9px;letter-spacing:.08em;text-transform:uppercase}
 .brand-promise{display:flex;align-items:center;gap:18px;margin:8px 0 50px;padding:22px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.brand-promise img{display:block;width:42px;height:42px;object-fit:contain;opacity:1;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;filter:none!important;-webkit-filter:none!important;mix-blend-mode:normal!important}
+.brand-promise img{width:42px;height:42px;object-fit:contain;opacity:.82}
 .brand-promise strong{display:block;font-family:var(--ao-display);font-size:20px;font-weight:600;letter-spacing:-.015em}
 .brand-promise span{display:block;color:var(--muted);font-size:11px}
 .site-footer{border-top:1px solid var(--line);background:color-mix(in srgb,var(--panel) 78%,transparent)}
@@ -191,12 +184,12 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
 <header class="site-header">
   <div class="shell header-inner">
     <a class="brandmark" href="${SITE}/" aria-label="Ajay Outfits home">
-      <img src="${esc(CHRISTMAS_BRAND_LOGO)}" alt="Ajay Outfits hanger logo" width="48" height="48" decoding="async">
+      <img src="${esc(BRAND_LOGO)}" alt="Ajay Outfits hanger logo" width="48" height="48" decoding="async">
       <span class="brand-wordmark"><strong>AJAY OUTFITS</strong><small>The home for the stylish you</small></span>
     </a>
     <div class="header-actions">
       <a class="backlink" href="${SITE}/">Back to store</a>
-      <label class="currency-switch" aria-label="Display currency"><span class="currency-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.5 9h17M3.5 15h17M12 3c2.3 2.4 3.4 5.4 3.4 9s-1.1 6.6-3.4 9c-2.3-2.4-3.4-6.6-3.4-9S9.7 3 12 3Z"/></svg></span><span>Currency</span><select id="aoSeoCurrencySelect" aria-label="Choose currency"><option value="USD">USD $</option><option value="TZS">TZS TSh</option></select><span class="currency-rate" id="aoSeoCurrencyRate" aria-live="polite"></span></label>
+      <label class="currency-switch" aria-label="Display currency"><span class="currency-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.5 9h17M3.5 15h17M12 3c2.3 2.4 3.4 5.4 3.4 9s-1.1 6.6-3.4 9c-2.3-2.4-3.4-5.4-3.4-9S9.7 3 12 3Z"/></svg></span><span>Currency</span><select id="aoSeoCurrencySelect" aria-label="Choose currency"><option value="USD">USD $</option><option value="TZS">TZS TSh</option></select><span class="currency-rate" id="aoSeoCurrencyRate" aria-live="polite"></span></label>
       <button class="theme-button" id="aoSeoThemeButton" type="button" aria-label="Change theme" title="Change theme"><svg class="theme-glyph" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="12" rx="2"></rect><path d="M8 20h8M12 16v4"></path></svg></button>
     </div>
   </div>
@@ -207,23 +200,21 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
     <a href="${SITE}/#shop">${esc(category)}</a><span class="separator" aria-hidden="true">/</span>
     <span aria-current="page">${esc(name)}</span>
   </nav>
-  <article class="product-layout" itemscope itemtype="https://schema.org/Product">
-    <div class="gallery${gallery.length ? '' : ' logo-only-gallery'}">${imageMarkup}</div>
+  <article class="product-layout">
+    <div class="gallery">${imageMarkup}</div>
     <div class="product-info">
       <div class="product-kicker">${esc(brand)}</div>
-      <h1 itemprop="name">${esc(name)}</h1>
+      <h1>${esc(name)}</h1>
       <div class="product-category">${esc(category)}</div>
       <div class="price-block">
-        <div class="price" itemprop="offers" itemscope itemtype="https://schema.org/Offer">
-          <meta itemprop="priceCurrency" content="${currency}">
-          <meta itemprop="price" content="${price.toFixed(2)}">${esc(formattedPrice)}
+        <div class="price">${esc(formattedPrice)}
         </div>
         <span class="price-note" id="aoSeoPriceNote">Store price · USD</span>
       </div>
       <p class="stock ${stockClass}">${stockText}</p>
       <div class="description-wrap">
         <span class="description-label">Product details</span>
-        <div class="description" itemprop="description">${esc(safeDesc)}</div>
+        <div class="description">${esc(safeDesc)}</div>
       </div>
       <div class="actions">
         <a class="button" href="${esc(storeProductUrl)}">View product in store</a>
@@ -232,7 +223,7 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
     </div>
   </article>
   <section class="brand-promise">
-    <img src="${esc(CHRISTMAS_BRAND_LOGO)}" alt="" width="42" height="42" loading="lazy">
+    <img src="${esc(BRAND_LOGO)}" alt="" width="42" height="42" loading="lazy">
     <div><strong>The home for the stylish you.</strong><span>Discover curated fashion at Ajay Outfits.</span></div>
   </section>
 </main>
@@ -243,7 +234,7 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
 (function(){
   'use strict';
   var root=document.documentElement,themeButton=document.getElementById('aoSeoThemeButton');
-  var themeIcons={default:'<rect x="3.5" y="4" width="17" height="12" rx="2"></rect><path d="M8 20h8M12 16v4"></path>',light:'<circle cx="12" cy="12" r="3.7"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l-1.42 1.42M17.65 6.35l-1.42-1.42"></path>',dark:'<path d="M20.2 15.2A8.5 8.5 0 0 1 8.8 3.8 8.6 8.6 0 1 0 20.2 15.2Z"></path>'};
+  var themeIcons={default:'<rect x="3.5" y="4" width="17" height="12" rx="2"></rect><path d="M8 20h8M12 16v4"></path>',light:'<circle cx="12" cy="12" r="3.7"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l-1.42 1.42M17.65 6.35l1.42-1.42"></path>',dark:'<path d="M20.2 15.2A8.5 8.5 0 0 1 8.8 3.8 8.6 8.6 0 1 0 20.2 15.2Z"></path>'};
   function applyTheme(mode){mode=['default','light','dark'].includes(mode)?mode:'default';if(mode==='default')root.removeAttribute('data-theme');else root.setAttribute('data-theme',mode);try{localStorage.setItem('ao_theme',mode)}catch(_){}if(themeButton){themeButton.innerHTML='<svg class="theme-glyph" viewBox="0 0 24 24" aria-hidden="true">'+themeIcons[mode]+'</svg>';var label=mode==='default'?'Ajay Outfits default':mode==='light'?'Light theme':'Dark theme';themeButton.setAttribute('aria-label','Theme: '+label);themeButton.title='Theme: '+label+' click to change';themeButton.setAttribute('aria-pressed',String(mode!=='default'));}var meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.setAttribute('content',mode==='dark'?'#101114':'#f8f8f6');}
   var mode='default';try{mode=localStorage.getItem('ao_theme')||'default'}catch(_){}applyTheme(mode);
   if(themeButton)themeButton.addEventListener('click',function(){var current;try{current=localStorage.getItem('ao_theme')||'default'}catch(_){current=mode}applyTheme(current==='default'?'light':current==='light'?'dark':'default')});
