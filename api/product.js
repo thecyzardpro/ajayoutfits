@@ -200,23 +200,21 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
     <a href="${SITE}/#shop">${esc(category)}</a><span class="separator" aria-hidden="true">/</span>
     <span aria-current="page">${esc(name)}</span>
   </nav>
-  <article class="product-layout" itemscope itemtype="https://schema.org/Product">
+  <article class="product-layout">
     <div class="gallery">${imageMarkup}</div>
     <div class="product-info">
       <div class="product-kicker">${esc(brand)}</div>
-      <h1 itemprop="name">${esc(name)}</h1>
+      <h1>${esc(name)}</h1>
       <div class="product-category">${esc(category)}</div>
       <div class="price-block">
-        <div class="price" itemprop="offers" itemscope itemtype="https://schema.org/Offer">
-          <meta itemprop="priceCurrency" content="${currency}">
-          <meta itemprop="price" content="${price.toFixed(2)}">${esc(formattedPrice)}
+        <div class="price">${esc(formattedPrice)}
         </div>
         <span class="price-note" id="aoSeoPriceNote">Store price · USD</span>
       </div>
       <p class="stock ${stockClass}">${stockText}</p>
       <div class="description-wrap">
         <span class="description-label">Product details</span>
-        <div class="description" itemprop="description">${esc(safeDesc)}</div>
+        <div class="description">${esc(safeDesc)}</div>
       </div>
       <div class="actions">
         <a class="button" href="${esc(storeProductUrl)}">View product in store</a>
