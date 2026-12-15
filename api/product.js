@@ -38,9 +38,29 @@ function renderProductPage(product) {
   const imageMarkup = gallery.length
     ? `<img class="product-image" src="${esc(image)}" alt="${esc(name)} by ${esc(brand)}" fetchpriority="high" decoding="async">`
     : `<div class="product-image-fallback" role="img" aria-label="Ajay Outfits hanger logo"><img src="${esc(BRAND_LOGO)}" alt="Ajay Outfits hanger logo" decoding="async"></div>`;
+  // Emit one authoritative Product JSON-LD node only when the listing has
+  // the real data Google requires for a product rich result. This prevents
+  // incomplete future uploads from creating invalid Product/Offer items.
+  const rawPrice = product.price;
+  const hasValidPrice = rawPrice !== null && rawPrice !== undefined &&
+    String(rawPrice).trim() !== '' && Number.isFinite(Number(rawPrice)) && Number(rawPrice) >= 0;
   const schema = productSchema(product);
-  if (gallery.length) schema.image = gallery; else delete schema.image;
-  schema.mainEntityOfPage = { '@type': 'WebPage', '@id': url };
+  if (hasValidPrice && gallery.length) {
+    schema.image = gallery;
+    schema.offers = {
+      '@type': 'Offer',
+      url,
+      priceCurrency: 'USD',
+      price: Number(rawPrice).toFixed(2),
+      availability: available ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+      seller: { '@type': 'Organization', name: 'Ajay Outfits' }
+    };
+    schema.mainEntityOfPage = { '@type': 'WebPage', '@id': url };
+  } else {
+    // No Product node is published until a real price and product photo exist.
+    // BreadcrumbList remains valid and the visible product page is unaffected.
+    delete schema['@type'];
+  }
   const breadcrumb = {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
@@ -50,7 +70,7 @@ function renderProductPage(product) {
       { '@type': 'ListItem', position: 3, name, item: url }
     ]
   };
-  const jsonLd = JSON.stringify([schema, breadcrumb]).replace(/</g, '\\u003c');
+  const jsonLd = JSON.stringify([...(hasValidPrice && gallery.length ? [schema] : []), breadcrumb]).replace(/</g, '\\u003c');
   const currency = 'USD';
   const formattedPrice = new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(price);
   const stockText = available ? `Available in stock: ${availableStock}` : 'Currently out of stock';
@@ -205,23 +225,22 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
     <a href="${SITE}/#shop">${esc(category)}</a><span class="separator" aria-hidden="true">/</span>
     <span aria-current="page">${esc(name)}</span>
   </nav>
-  <article class="product-layout" itemscope itemtype="https://schema.org/Product">
+  <article class="product-layout">
     <div class="gallery${gallery.length ? '' : ' logo-only-gallery'}">${imageMarkup}</div>
     <div class="product-info">
       <div class="product-kicker">${esc(brand)}</div>
-      <h1 itemprop="name">${esc(name)}</h1>
+      <h1>${esc(name)}</h1>
       <div class="product-category">${esc(category)}</div>
       <div class="price-block">
-        <div class="price" itemprop="offers" itemscope itemtype="https://schema.org/Offer">
-          <meta itemprop="priceCurrency" content="${currency}">
-          <meta itemprop="price" content="${price.toFixed(2)}">${esc(formattedPrice)}
+        <div class="price">
+          ${esc(formattedPrice)}
         </div>
         <span class="price-note" id="aoSeoPriceNote">Store price · USD</span>
       </div>
       <p class="stock ${stockClass}">${stockText}</p>
       <div class="description-wrap">
         <span class="description-label">Product details</span>
-        <div class="description" itemprop="description">${esc(safeDesc)}</div>
+        <div class="description">${esc(safeDesc)}</div>
       </div>
       <div class="actions">
         <a class="button" href="${esc(storeProductUrl)}">View product in store</a>
