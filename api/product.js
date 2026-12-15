@@ -8,8 +8,8 @@ const {
   esc
 } = require('../lib/ao-seo');
 
-// Use the root favicon consistently for the product page logo and browser icon.
-const BRAND_LOGO = '/favicon.png';
+// Keep the active Christmas storefront logo and render its artwork without a surrounding surface.
+const BRAND_LOGO = 'https://dffhwmlojjosgspzwtzj.supabase.co/storage/v1/object/public/brand-assets/Ajay-Outfits-Christmas-Hanger-Icon-2026.png';
 const BRAND_FAVICON = '/favicon.png';
 
 function safeImage(value) {
@@ -100,7 +100,6 @@ body{margin:0;min-height:100vh;background-color:var(--bg);background-image:radia
 a{color:inherit;text-decoration:none}
 button{font:inherit}
 .shell{width:min(1440px,94%);margin-inline:auto}
-.announcement{min-height:32px;display:flex;align-items:center;justify-content:center;padding:7px 14px;background:var(--ink);color:var(--bg);font-size:9px;font-weight:750;letter-spacing:.18em;text-align:center;text-transform:uppercase}
 .site-header{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
 .header-inner{min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:20px}
 .brandmark{display:inline-flex;align-items:center;gap:10px;min-width:0;color:var(--ink)}
@@ -154,7 +153,7 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
 .service-note svg{width:17px;height:17px;flex:0 0 17px;stroke:var(--muted);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .service-note span{display:block;color:var(--muted);font-size:10px;line-height:1.5}
 .service-note strong{display:block;margin-bottom:2px;color:var(--ink);font-size:9px;letter-spacing:.08em;text-transform:uppercase}
-.brand-promise{display:flex;align-items:center;gap:18px;margin:8px 0 50px;padding:22px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+ .brand-promise{display:flex;align-items:center;gap:18px;margin:8px 0 50px;padding:22px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .brand-promise img{display:block;width:42px;height:42px;object-fit:contain;opacity:1;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;filter:none!important;mix-blend-mode:normal}
 .brand-promise strong{display:block;font-family:var(--ao-display);font-size:20px;font-weight:600;letter-spacing:-.015em}
 .brand-promise span{display:block;color:var(--muted);font-size:11px}
@@ -164,7 +163,7 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
 .footer-inner a:hover{color:var(--ink)}
 @media(max-width:900px){.product-layout{gap:34px;grid-template-columns:minmax(0,1fr) minmax(280px,.9fr)}h1{font-size:clamp(34px,5vw,48px)}}
 @media(max-width:680px){
-  .shell{width:92%}.announcement{font-size:8px;letter-spacing:.13em}
+  .shell{width:92%}
   .header-inner{min-height:64px;gap:10px}.brandmark{gap:7px}.brandmark img{width:39px;height:39px;flex-basis:39px}
   .brand-wordmark strong{font-size:15px}.brand-wordmark small{font-size:7px;letter-spacing:.1em}
   .header-actions{gap:10px}.backlink{font-size:8px;letter-spacing:.07em}.theme-button{width:24px;height:30px}.currency-switch{gap:4px;font-size:9px}.currency-switch select{font-size:9px;min-width:54px;padding-right:14px}.currency-rate{display:none}
@@ -186,7 +185,6 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
 </style>
 </head>
 <body>
-<div class="announcement">THE HOME FOR THE STYLISH YOU</div>
 <header class="site-header">
   <div class="shell header-inner">
     <a class="brandmark" href="${SITE}/" aria-label="Ajay Outfits home">
@@ -206,23 +204,22 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
     <a href="${SITE}/#shop">${esc(category)}</a><span class="separator" aria-hidden="true">/</span>
     <span aria-current="page">${esc(name)}</span>
   </nav>
-  <article class="product-layout" itemscope itemtype="https://schema.org/Product">
+  <article class="product-layout">
     <div class="gallery${gallery.length ? '' : ' logo-only-gallery'}">${imageMarkup}</div>
     <div class="product-info">
       <div class="product-kicker">${esc(brand)}</div>
-      <h1 itemprop="name">${esc(name)}</h1>
+      <h1>${esc(name)}</h1>
       <div class="product-category">${esc(category)}</div>
       <div class="price-block">
-        <div class="price" itemprop="offers" itemscope itemtype="https://schema.org/Offer">
-          <meta itemprop="priceCurrency" content="${currency}">
-          <meta itemprop="price" content="${price.toFixed(2)}">${esc(formattedPrice)}
+        <div class="price">
+          ${esc(formattedPrice)}
         </div>
         <span class="price-note" id="aoSeoPriceNote">Store price · USD</span>
       </div>
       <p class="stock ${stockClass}">${stockText}</p>
       <div class="description-wrap">
         <span class="description-label">Product details</span>
-        <div class="description" itemprop="description">${esc(safeDesc)}</div>
+        <div class="description">${esc(safeDesc)}</div>
       </div>
       <div class="actions">
         <a class="button" href="${esc(storeProductUrl)}">View product in store</a>
