@@ -10,7 +10,7 @@ const {
 } = require('../lib/ao-seo');
 
 // Active Christmas logo. Keep the existing root favicon separate.
-const BRAND_LOGO = 'https://dffhwmlojjosgspzwtzj.supabase.co/storage/v1/object/public/brand-assets/Ajay-Outfits-Christmas-Hanger-Icon-2026.png';
+const CHRISTMAS_BRAND_LOGO = 'https://dffhwmlojjosgspzwtzj.supabase.co/storage/v1/object/public/brand-assets/Ajay-Outfits-Christmas-Hanger-Icon-2026.png';
 const BRAND_FAVICON = '/favicon.png';
 
 function safeImage(value) {
@@ -35,10 +35,10 @@ function renderProductPage(product) {
     safeImage(product.image),
     ...(Array.isArray(product.images) ? product.images.map(safeImage) : [])
   ].filter(Boolean))];
-  const image = gallery[0] || BRAND_LOGO;
+  const image = gallery[0] || CHRISTMAS_BRAND_LOGO;
   const imageMarkup = gallery.length
     ? `<img class="product-image" src="${esc(image)}" alt="${esc(name)} by ${esc(brand)}" fetchpriority="high" decoding="async">`
-    : `<div class="product-image-fallback" role="img" aria-label="Ajay Outfits hanger logo"><img src="${esc(BRAND_LOGO)}" alt="Ajay Outfits hanger logo" decoding="async"></div>`;
+    : `<div class="product-image-fallback" role="img" aria-label="Ajay Outfits hanger logo"><img src="${esc(CHRISTMAS_BRAND_LOGO)}" alt="Ajay Outfits hanger logo" decoding="async"></div>`;
   const schema = productSchema(product);
   if (gallery.length) schema.image = gallery; else delete schema.image;
   schema.mainEntityOfPage = { '@type': 'WebPage', '@id': url };
@@ -191,7 +191,7 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
 <header class="site-header">
   <div class="shell header-inner">
     <a class="brandmark" href="${SITE}/" aria-label="Ajay Outfits home">
-      <img src="${esc(BRAND_LOGO)}" alt="Ajay Outfits hanger logo" width="48" height="48" decoding="async">
+      <img src="${esc(CHRISTMAS_BRAND_LOGO)}" alt="Ajay Outfits hanger logo" width="48" height="48" decoding="async">
       <span class="brand-wordmark"><strong>AJAY OUTFITS</strong><small>The home for the stylish you</small></span>
     </a>
     <div class="header-actions">
@@ -232,7 +232,7 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
     </div>
   </article>
   <section class="brand-promise">
-    <img src="${esc(BRAND_LOGO)}" alt="" width="42" height="42" loading="lazy">
+    <img src="${esc(CHRISTMAS_BRAND_LOGO)}" alt="" width="42" height="42" loading="lazy">
     <div><strong>The home for the stylish you.</strong><span>Discover curated fashion at Ajay Outfits.</span></div>
   </section>
 </main>
