@@ -104,7 +104,7 @@ button{font:inherit}
 .site-header{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
 .header-inner{min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:20px}
 .brandmark{display:inline-flex;align-items:center;gap:10px;min-width:0;color:var(--ink)}
-.brandmark img{display:block;width:48px;height:48px;flex:0 0 48px;object-fit:contain;object-position:center}
+.brandmark img{display:block;width:48px;height:48px;flex:0 0 48px;object-fit:contain;object-position:center;background:transparent!important;filter:none!important;-webkit-filter:none!important;mix-blend-mode:normal!important;opacity:1!important}
 .brand-wordmark{display:flex;flex-direction:column;gap:2px;min-width:0}
 .brand-wordmark strong{font-family:var(--ao-display);font-size:20px;font-weight:650;line-height:1.05;letter-spacing:.025em}
 .brand-wordmark small{font-size:9px;line-height:1.35;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
@@ -127,8 +127,10 @@ button{font:inherit}
 .gallery{position:relative;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:4px;background:var(--soft);box-shadow:var(--shadow)}
 .gallery:after{content:"";position:absolute;inset:0;pointer-events:none;border:1px solid rgba(255,255,255,.12)}
 .product-image{display:block;width:100%;height:auto;max-height:780px;min-height:420px;aspect-ratio:4/5;object-fit:contain;object-position:center;background:var(--soft)}
-.product-image-fallback{min-height:420px;aspect-ratio:4/5;display:grid;place-items:center;padding:40px;background:var(--soft)}
-.product-image-fallback img{width:min(42%,220px);height:auto;max-height:220px;object-fit:contain;opacity:.7}
+.gallery--brand-fallback{border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;overflow:visible!important}
+.gallery--brand-fallback:after{display:none!important}
+.product-image-fallback{min-height:420px;aspect-ratio:4/5;display:grid;place-items:center;padding:0;background:transparent!important}
+.product-image-fallback img{display:block;width:min(42%,220px);height:auto;max-height:220px;object-fit:contain;object-position:center;background:transparent!important;filter:none!important;-webkit-filter:none!important;mix-blend-mode:normal!important;opacity:1!important}
 .product-info{min-width:0;padding:clamp(8px,2vw,26px) 0}
 .product-kicker{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.2em;text-transform:uppercase}
 .product-kicker:before{content:none;display:none}
@@ -181,6 +183,7 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
 }
 @media(max-width:360px){.brand-wordmark small{display:none}.backlink{font-size:7px}.service-notes{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+.brand-promise img{background:transparent!important;filter:none!important;-webkit-filter:none!important;mix-blend-mode:normal!important;opacity:1!important}
 </style>
 </head>
 <body>
@@ -205,7 +208,7 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
     <span aria-current="page">${esc(name)}</span>
   </nav>
   <article class="product-layout" itemscope itemtype="https://schema.org/Product">
-    <div class="gallery">${imageMarkup}</div>
+    <div class="gallery${gallery.length ? '' : ' gallery--brand-fallback'}">${imageMarkup}</div>
     <div class="product-info">
       <div class="product-kicker">${esc(brand)}</div>
       <h1 itemprop="name">${esc(name)}</h1>
