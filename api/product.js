@@ -9,27 +9,13 @@ const {
   esc
 } = require('../lib/ao-seo');
 
-// Keep the active Christmas storefront logo and render its artwork without a surrounding surface.
+// Active Christmas logo. Keep the existing root favicon separate.
 const BRAND_LOGO = 'https://dffhwmlojjosgspzwtzj.supabase.co/storage/v1/object/public/brand-assets/Ajay-Outfits-Christmas-Hanger-Icon-2026.png';
 const BRAND_FAVICON = '/favicon.png';
 
 function safeImage(value) {
   const url = String(value || '').trim();
   return /^https?:\/\//i.test(url) && !/^https?:\/\/(?:www\.)?placehold\.co(?:\/|$)/i.test(url) ? url : '';
-}
-
-// The seasonal brand mark may also be stored in a product's image fields.
-// Never treat that branding asset as a real product photograph.
-function isBrandLogo(value) {
-  const candidate = String(value || '').trim();
-  if (!candidate) return false;
-  try {
-    const candidateUrl = new URL(candidate);
-    const brandUrl = new URL(BRAND_LOGO);
-    return candidateUrl.origin === brandUrl.origin && candidateUrl.pathname === brandUrl.pathname;
-  } catch (_) {
-    return candidate.split(/[?#]/, 1)[0] === BRAND_LOGO.split(/[?#]/, 1)[0];
-  }
 }
 
 function renderProductPage(product) {
@@ -46,9 +32,9 @@ function renderProductPage(product) {
     ? Math.max(0, trackedStock - Math.max(0, reservedStock)) : 0;
   const available = availableStock > 0;
   const gallery = [...new Set([
-    product.image,
-    ...(Array.isArray(product.images) ? product.images : [])
-  ].map(safeImage).filter(url => url && !isBrandLogo(url)))];
+    safeImage(product.image),
+    ...(Array.isArray(product.images) ? product.images.map(safeImage) : [])
+  ].filter(Boolean))];
   const image = gallery[0] || BRAND_LOGO;
   const imageMarkup = gallery.length
     ? `<img class="product-image" src="${esc(image)}" alt="${esc(name)} by ${esc(brand)}" fetchpriority="high" decoding="async">`
@@ -145,7 +131,7 @@ button{font:inherit}
 .gallery.logo-only-gallery{overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none}
 .gallery.logo-only-gallery:after{display:none}
 .product-image-fallback{min-height:0;aspect-ratio:4/5;display:grid;place-items:center;padding:0;background:transparent!important;border:0;box-shadow:none}
-.product-image-fallback img{display:block;width:min(42%,220px);height:auto;max-height:220px;object-fit:contain;object-position:center;opacity:1;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;filter:none!important;-webkit-filter:none!important;mix-blend-mode:normal!important}
+.product-image-fallback img{display:block;width:48px;height:48px;max-height:none;object-fit:contain;opacity:1;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;filter:none!important;-webkit-filter:none!important;mix-blend-mode:normal!important}
 .product-info{min-width:0;padding:clamp(8px,2vw,26px) 0}
 .product-kicker{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.2em;text-transform:uppercase}
 .product-kicker:before{content:none;display:none}
@@ -170,7 +156,7 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
 .service-note span{display:block;color:var(--muted);font-size:10px;line-height:1.5}
 .service-note strong{display:block;margin-bottom:2px;color:var(--ink);font-size:9px;letter-spacing:.08em;text-transform:uppercase}
 .brand-promise{display:flex;align-items:center;gap:18px;margin:8px 0 50px;padding:22px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.brand-promise img{display:block;width:42px;height:42px;object-fit:contain;object-position:center;opacity:1;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;filter:none!important;-webkit-filter:none!important;mix-blend-mode:normal!important}
+.brand-promise img{display:block;width:42px;height:42px;object-fit:contain;opacity:1;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;filter:none!important;-webkit-filter:none!important;mix-blend-mode:normal!important}
 .brand-promise strong{display:block;font-family:var(--ao-display);font-size:20px;font-weight:600;letter-spacing:-.015em}
 .brand-promise span{display:block;color:var(--muted);font-size:11px}
 .site-footer{border-top:1px solid var(--line);background:color-mix(in srgb,var(--panel) 78%,transparent)}
@@ -210,7 +196,7 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
     </a>
     <div class="header-actions">
       <a class="backlink" href="${SITE}/">Back to store</a>
-      <label class="currency-switch" aria-label="Display currency"><span class="currency-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.5 9h17M3.5 15h17M12 3c2.3 2.4 3.4 5.4 3.4 9s-1.1 6.6-3.4 9c-2.3-2.4-3.4-5.4-3.4-9S9.7 3 12 3Z"/></svg></span><span>Currency</span><select id="aoSeoCurrencySelect" aria-label="Choose currency"><option value="USD">USD $</option><option value="TZS">TZS TSh</option></select><span class="currency-rate" id="aoSeoCurrencyRate" aria-live="polite"></span></label>
+      <label class="currency-switch" aria-label="Display currency"><span class="currency-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.5 9h17M3.5 15h17M12 3c2.3 2.4 3.4 5.4 3.4 9s-1.1 6.6-3.4 9c-2.3-2.4-3.4-6.6-3.4-9S9.7 3 12 3Z"/></svg></span><span>Currency</span><select id="aoSeoCurrencySelect" aria-label="Choose currency"><option value="USD">USD $</option><option value="TZS">TZS TSh</option></select><span class="currency-rate" id="aoSeoCurrencyRate" aria-live="polite"></span></label>
       <button class="theme-button" id="aoSeoThemeButton" type="button" aria-label="Change theme" title="Change theme"><svg class="theme-glyph" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="12" rx="2"></rect><path d="M8 20h8M12 16v4"></path></svg></button>
     </div>
   </div>
@@ -257,7 +243,7 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
 (function(){
   'use strict';
   var root=document.documentElement,themeButton=document.getElementById('aoSeoThemeButton');
-  var themeIcons={default:'<rect x="3.5" y="4" width="17" height="12" rx="2"></rect><path d="M8 20h8M12 16v4"></path>',light:'<circle cx="12" cy="12" r="3.7"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l-1.42 1.42M17.65 6.35l1.42-1.42"></path>',dark:'<path d="M20.2 15.2A8.5 8.5 0 0 1 8.8 3.8 8.6 8.6 0 1 0 20.2 15.2Z"></path>'};
+  var themeIcons={default:'<rect x="3.5" y="4" width="17" height="12" rx="2"></rect><path d="M8 20h8M12 16v4"></path>',light:'<circle cx="12" cy="12" r="3.7"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l-1.42 1.42M17.65 6.35l-1.42-1.42"></path>',dark:'<path d="M20.2 15.2A8.5 8.5 0 0 1 8.8 3.8 8.6 8.6 0 1 0 20.2 15.2Z"></path>'};
   function applyTheme(mode){mode=['default','light','dark'].includes(mode)?mode:'default';if(mode==='default')root.removeAttribute('data-theme');else root.setAttribute('data-theme',mode);try{localStorage.setItem('ao_theme',mode)}catch(_){}if(themeButton){themeButton.innerHTML='<svg class="theme-glyph" viewBox="0 0 24 24" aria-hidden="true">'+themeIcons[mode]+'</svg>';var label=mode==='default'?'Ajay Outfits default':mode==='light'?'Light theme':'Dark theme';themeButton.setAttribute('aria-label','Theme: '+label);themeButton.title='Theme: '+label+' click to change';themeButton.setAttribute('aria-pressed',String(mode!=='default'));}var meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.setAttribute('content',mode==='dark'?'#101114':'#f8f8f6');}
   var mode='default';try{mode=localStorage.getItem('ao_theme')||'default'}catch(_){}applyTheme(mode);
   if(themeButton)themeButton.addEventListener('click',function(){var current;try{current=localStorage.getItem('ao_theme')||'default'}catch(_){current=mode}applyTheme(current==='default'?'light':current==='light'?'dark':'default')});
