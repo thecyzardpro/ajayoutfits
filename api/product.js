@@ -1,6 +1,5 @@
 const {
   SITE,
-  BRAND_LOGO,
   getProduct,
   productSchema,
   productDescription,
@@ -8,6 +7,10 @@ const {
   plain,
   esc
 } = require('../lib/ao-seo');
+
+// Keep standalone product pages aligned with the active seasonal storefront branding.
+const BRAND_LOGO = 'https://dffhwmlojjosgspzwtzj.supabase.co/storage/v1/object/public/brand-assets/Ajay-Outfits-Christmas-Hanger-Icon-2026.png';
+const BRAND_FAVICON = '/favicon.png';
 
 function safeImage(value) {
   const url = String(value || '').trim();
@@ -64,7 +67,8 @@ function renderProductPage(product) {
 <meta name="description" content="${esc(description)}">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
 <link rel="canonical" href="${esc(url)}">
-<link rel="icon" type="image/png" href="${esc(BRAND_LOGO)}">
+<link rel="icon" type="image/png" sizes="512x512" href="${BRAND_FAVICON}">
+<link rel="apple-touch-icon" sizes="180x180" href="${BRAND_FAVICON}">
 <link rel="preconnect" href="https://dffhwmlojjosgspzwtzj.supabase.co" crossorigin>
 <meta property="og:site_name" content="Ajay Outfits">
 <meta property="og:title" content="${esc(name)} | ${esc(brand)} | Ajay Outfits">
@@ -200,21 +204,23 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
     <a href="${SITE}/#shop">${esc(category)}</a><span class="separator" aria-hidden="true">/</span>
     <span aria-current="page">${esc(name)}</span>
   </nav>
-  <article class="product-layout">
+  <article class="product-layout" itemscope itemtype="https://schema.org/Product">
     <div class="gallery">${imageMarkup}</div>
     <div class="product-info">
       <div class="product-kicker">${esc(brand)}</div>
-      <h1>${esc(name)}</h1>
+      <h1 itemprop="name">${esc(name)}</h1>
       <div class="product-category">${esc(category)}</div>
       <div class="price-block">
-        <div class="price">${esc(formattedPrice)}
+        <div class="price" itemprop="offers" itemscope itemtype="https://schema.org/Offer">
+          <meta itemprop="priceCurrency" content="${currency}">
+          <meta itemprop="price" content="${price.toFixed(2)}">${esc(formattedPrice)}
         </div>
         <span class="price-note" id="aoSeoPriceNote">Store price · USD</span>
       </div>
       <p class="stock ${stockClass}">${stockText}</p>
       <div class="description-wrap">
         <span class="description-label">Product details</span>
-        <div class="description">${esc(safeDesc)}</div>
+        <div class="description" itemprop="description">${esc(safeDesc)}</div>
       </div>
       <div class="actions">
         <a class="button" href="${esc(storeProductUrl)}">View product in store</a>
