@@ -3737,9 +3737,9 @@ async function aoPrepareSellerProductImage(file,userId){
  let blob=file.type==='image/gif'?file:await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.88));
  if(!blob&&file.type!=='image/gif')blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.88));
  if(!blob)throw new Error('Could not optimize the selected image');
- const optimizedDataUrl=file.type==='image/gif'?dataUrl:canvas.toDataURL(blob.type||'image/jpeg',.88);const db=window.ajaySupabase;
- if(db&&userId){try{const bucket=db.storage.from('ao-product-images');const ext=blob.type.includes('webp')?'webp':blob.type.includes('gif')?'gif':blob.type.includes('png')?'png':'jpg';const path=`${userId}/products/${Date.now()}-${Math.random().toString(36).slice(2,9)}.${ext}`;const uploaded=await bucket.upload(path,blob,{contentType:blob.type,upsert:false,cacheControl:'31536000'});if(uploaded.error)throw uploaded.error;const publicUrl=bucket.getPublicUrl(path)?.data?.publicUrl;if(publicUrl)return publicUrl;throw new Error('Storage did not return a public image URL')}catch(error){console.warn('[Seller image] Storage upload unavailable; preserving the optimized image in the listing:',error?.message||error)}}
- return optimizedDataUrl;
+ const db=window.ajaySupabase;
+ if(!db||!userId||!db.storage?.from)throw new Error('Supabase Storage is not ready. Please try again.');
+ try{const bucket=db.storage.from('ao-product-images');const ext=blob.type.includes('webp')?'webp':blob.type.includes('gif')?'gif':blob.type.includes('png')?'png':'jpg';const path=`${userId}/products/${Date.now()}-${Math.random().toString(36).slice(2,9)}.${ext}`;const uploaded=await bucket.upload(path,blob,{contentType:blob.type,upsert:false,cacheControl:'31536000'});if(uploaded.error)throw uploaded.error;const publicUrl=bucket.getPublicUrl(path)?.data?.publicUrl;if(publicUrl)return publicUrl;throw new Error('Storage did not return a public image URL')}catch(error){console.warn('[Seller image] Storage upload failed; product was not published with a broken image reference:',error?.message||error);throw new Error('Product photo could not be saved to storage. Please try again.')}
 }
 $('#sellerProductForm').addEventListener('submit',async e=>{
  e.preventDefault();await aoLoadRole();if(!aoCanSell()){toast('Seller access required');return}
@@ -4254,7 +4254,13 @@ window.__aoStorefrontHydrationPromise=(async()=>{
  // featured brand artwork have rendered. Private orders and seller records remain independent.
  try{
   const db=await window.aoSupabaseReady;
-  if(db&&typeof hydrateAjayDataFromSupabase==='function')await hydrateAjayDataFromSupabase();
+  if(db&&typeof hydrateAjayDataFromSupabase==='function'){
+    await hydrateAjayDataFromSupabase();
+    try{
+     await window.aoLoadRole?.();
+     if(window.aoIsAdmin?.())await window.aoMigrateLegacyInlineProductImages?.();
+    }catch(migrationError){console.warn('[Image migration] Automatic legacy seller-image migration deferred:',migrationError?.message||migrationError)}
+   }
  }catch(err){console.warn('Supabase startup was deferred:',err)}
  finally{try{if(typeof aoPreloadFeaturedBrandLogos==='function')await aoPreloadFeaturedBrandLogos()}catch(preloadError){console.warn('[Brands] Startup logo preload was incomplete:',preloadError?.message||preloadError)}reveal();}
 })();
