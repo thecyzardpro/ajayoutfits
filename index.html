@@ -3738,8 +3738,8 @@ async function aoPrepareSellerProductImage(file,userId){
  if(!blob&&file.type!=='image/gif')blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.88));
  if(!blob)throw new Error('Could not optimize the selected image');
  const optimizedDataUrl=file.type==='image/gif'?dataUrl:canvas.toDataURL(blob.type||'image/jpeg',.88);const db=window.ajaySupabase;
- if(db&&userId){try{const bucket=db.storage.from('ao-product-images');const ext=blob.type.includes('webp')?'webp':blob.type.includes('gif')?'gif':blob.type.includes('png')?'png':'jpg';const path=`${userId}/products/${Date.now()}-${Math.random().toString(36).slice(2,9)}.${ext}`;const uploaded=await bucket.upload(path,blob,{contentType:blob.type,upsert:false,cacheControl:'31536000'});if(uploaded.error)throw uploaded.error;const publicUrl=bucket.getPublicUrl(path)?.data?.publicUrl;if(publicUrl)return publicUrl;throw new Error('Storage did not return a public image URL')}catch(error){console.warn('[Seller image] Storage upload unavailable; preserving the optimized image in the listing:',error?.message||error)}}
- return optimizedDataUrl;
+ if(db&&userId){try{const bucket=db.storage.from('ao-product-images');const ext=blob.type.includes('webp')?'webp':blob.type.includes('gif')?'gif':blob.type.includes('png')?'png':'jpg';const path=`${userId}/products/${Date.now()}-${Math.random().toString(36).slice(2,9)}.${ext}`;const uploaded=await bucket.upload(path,blob,{contentType:blob.type,upsert:false,cacheControl:'31536000'});if(uploaded.error)throw uploaded.error;const publicUrl=bucket.getPublicUrl(path)?.data?.publicUrl;if(publicUrl)return publicUrl;throw new Error('Storage did not return a public image URL')}catch(error){console.warn('[Seller image] Storage upload failed; product was not published with a non-public image:',error?.message||error);throw new Error('Product photo could not be saved to Supabase Storage. Check Storage permissions and try again.')}}
+ throw new Error('A public product image URL could not be created.');
 }
 $('#sellerProductForm').addEventListener('submit',async e=>{
  e.preventDefault();await aoLoadRole();if(!aoCanSell()){toast('Seller access required');return}
@@ -3751,7 +3751,7 @@ $('#sellerProductForm').addEventListener('submit',async e=>{
  const brandLogoFile=$('#sellerProductBrandLogoFile')?.files?.[0];if(brandLogoFile){try{brandLogo=await aoUploadBrandLogo(brandLogoFile,shared.brand)}catch(err){toast(err.message||'Could not upload brand logo');return}}
  brandLogo=brandLogo||aoResolveBrandLogo(shared.brand);
  const shop=(aoCurrentRoleRow&&aoCurrentRoleRow.shop_name)||(aoIsAdmin()?'Ajay Outfits':(profile?.shopName||profile?.name||'Your shop'));
- const sharedImageUrl=$('#sellerProductImage').value.trim();if(sharedImageUrl&&!/^https?:\/\//i.test(sharedImageUrl)){toast('Enter a valid product image URL');return}
+ const sharedImageUrl=$('#sellerProductImage').value.trim();if(sharedImageUrl&&!/^https?:\/\//i.test(sharedImageUrl)){toast('Enter a valid product image URL');return}if(!aoSellerProductBatch.length&&!sharedImageUrl){toast('Add a real product photo or enter its public image URL before publishing.');return}
  const jobs=aoSellerProductBatch.length?aoSellerProductBatch:[{key:'seller-single-url',id:'seller-'+aoCurrentUser.id+'-'+Date.now(),file:null,preview:'',overrides:{},saved:false}];
  const valueFor=(item,key)=>{const value=item.overrides?.[key];if(value===undefined||String(value).trim()==='')return shared[key];if(key==='price'||key==='stock')return Number(value);return String(value).trim()};
  if(!aoCurrentUser?.id){toast('Your seller session could not be verified. Sign in again.');return}
