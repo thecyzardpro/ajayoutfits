@@ -1,8 +1,53 @@
+# Ajay Outfits public storefront and AI discovery policy
 User-agent: *
 Allow: /
 Disallow: /api/
 
-# Keep the audit focused on indexable storefront and clean product URLs.
+# OpenAI search crawler: allow Ajay Outfits pages to appear in ChatGPT Search.
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /api/
+
+# OpenAI user-requested page retrieval.
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /api/
+
+# Perplexity search crawler.
+User-agent: PerplexityBot
+Allow: /
+Disallow: /api/
+
+# Perplexity user-requested page retrieval.
+User-agent: Perplexity-User
+Allow: /
+Disallow: /api/
+
+# Anthropic search crawler and user-requested retrieval.
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /api/
+
+User-agent: Claude-User
+Allow: /
+Disallow: /api/
+
+# Google Search crawler, including normal Search discovery.
+User-agent: Googlebot
+Allow: /
+Disallow: /api/
+
+# Google-Extended is a Google product token, not a separate crawler.
+# Allowing it permits eligible Gemini grounding and model-training uses.
+User-agent: Google-Extended
+Allow: /
+
+# Bing search crawler, which also supports Microsoft AI search experiences.
+User-agent: Bingbot
+Allow: /
+Disallow: /api/
+
+# Keep the SEO audit focused on homepage and clean product URLs.
 User-agent: OpenSEO-Audit
 Allow: /products/
 Allow: /$
