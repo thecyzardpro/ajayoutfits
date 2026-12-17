@@ -6,7 +6,8 @@ const {
   productDescription,
   productUrl,
   plain,
-  esc
+  esc,
+  stableRef
 } = require('../lib/ao-seo');
 
 // Use the root favicon as the product-page brand logo, preserving the existing presentation.
@@ -82,7 +83,7 @@ function renderProductPage(product) {
   const sellerName = plain(product.seller || product.sellerShopName || 'Ajay Outfits', 100);
   const productSize = plain(Array.isArray(product.sizes) ? product.sizes.join(', ') : (product.size || 'Not specified'), 100);
   const productCondition = plain(product.condition || 'Not specified', 60);
-  const listingRef = String(product.id || '').replace(/[^a-z0-9]/gi, '').slice(-5).toUpperCase();
+  const listingRef = stableRef(product.id);
   const listingFacts = [
     ['Brand', brand], ['Category', category], ['Size', productSize],
     ['Condition', productCondition], ['Seller', sellerName],
@@ -321,7 +322,8 @@ module.exports = async function handler(req, res) {
     }
     const html = renderProductPage(product);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=300');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=3600');
+    res.setHeader('CDN-Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
     res.setHeader('X-Robots-Tag', 'index, follow, max-image-preview:large');
     if (req.method === 'HEAD') return res.status(200).end();
     return res.status(200).send(html);
