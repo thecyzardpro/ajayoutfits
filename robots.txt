@@ -1,4 +1,12 @@
 User-agent: *
 Allow: /
 Disallow: /api/
+
+# Keep the audit focused on indexable storefront and clean product URLs.
+User-agent: OpenSEO-Audit
+Allow: /products/
+Allow: /$
+Disallow: /api/
+Disallow: /*?*
+
 Sitemap: https://ajayoutfits.vercel.app/sitemap.xml
