@@ -7,7 +7,8 @@ const {
   productUrl,
   plain,
   esc,
-  stableRef
+  stableRef,
+  productImages
 } = require('../lib/ao-seo');
 
 // Use the root favicon as the product-page brand logo, preserving the existing presentation.
@@ -32,10 +33,7 @@ function renderProductPage(product) {
   const availableStock = Number.isFinite(trackedStock) && Number.isFinite(reservedStock)
     ? Math.max(0, trackedStock - Math.max(0, reservedStock)) : 0;
   const available = availableStock > 0;
-  const gallery = [...new Set([
-    safeImage(product.image),
-    ...(Array.isArray(product.images) ? product.images.map(safeImage) : [])
-  ].filter(Boolean))];
+  const gallery = productImages(product).map(safeImage).filter(Boolean);
   const image = gallery[0] || BRAND_LOGO;
   const imageMarkup = gallery.length
     ? `<img class="product-image" src="${esc(image)}" alt="${esc(name)} by ${esc(brand)}" fetchpriority="high" decoding="async">`
@@ -322,8 +320,8 @@ module.exports = async function handler(req, res) {
     }
     const html = renderProductPage(product);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=3600');
-    res.setHeader('CDN-Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=120');
+    res.setHeader('CDN-Cache-Control', 'public, s-maxage=60, stale-while-revalidate=120');
     res.setHeader('X-Robots-Tag', 'index, follow, max-image-preview:large');
     if (req.method === 'HEAD') return res.status(200).end();
     return res.status(200).send(html);
