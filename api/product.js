@@ -266,6 +266,11 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
         <dl class="listing-facts">${listingFacts.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
         <p class="listing-note">Review the product photos, size, condition and current availability before ordering. Choose “View product in store” to open this exact listing and continue shopping.</p>
       </section>
+      <section class="listing-details" aria-labelledby="buyer-guide-title">
+        <h2 id="buyer-guide-title">Before you order</h2>
+        <p>Check the photos and the listed ${esc(category.toLowerCase())} details for <strong>${esc(name)}</strong>. Confirm the size and condition shown above, then review the current stock status and displayed price.</p>
+        <p>This page identifies one specific catalogue entry. Use reference <strong>AO-${listingRef}</strong> if you need to ask Ajay Outfits about this exact item. You can return to the official store to browse other available fashion, footwear and accessories.</p>
+      </section>
       <div class="actions">
         <a class="button" href="${esc(storeProductUrl)}">View product in store</a>
         <a class="button secondary" href="${SITE}/#shop">Continue shopping</a>
@@ -320,8 +325,8 @@ module.exports = async function handler(req, res) {
     }
     const html = renderProductPage(product);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=120');
-    res.setHeader('CDN-Cache-Control', 'public, s-maxage=60, stale-while-revalidate=120');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=600');
+    res.setHeader('CDN-Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
     res.setHeader('X-Robots-Tag', 'index, follow, max-image-preview:large');
     if (req.method === 'HEAD') return res.status(200).end();
     return res.status(200).send(html);
