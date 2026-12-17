@@ -1,9 +1,5 @@
-const { SITE, getProducts, productUrl, esc } = require('../lib/ao-seo');
+const { SITE, getProducts, productUrl, productImages, esc } = require('../lib/ao-seo');
 
-function imageUrls(product) {
-  const values = [product.image, ...(Array.isArray(product.images) ? product.images : [])];
-  return [...new Set(values.map(value => String(value || '').trim()).filter(value => /^https?:\/\//i.test(value) && !/^https?:\/\/(?:www\.)?placehold\.co(?:\/|$)/i.test(value)))].slice(0, 10);
-}
 
 function safeLastmod(value) {
   if (!value) return '';
@@ -21,13 +17,13 @@ module.exports = async function handler(req, res) {
     const entries = [`<url><loc>${esc(`${SITE}/`)}</loc></url>`];
     for (const product of products) {
       const lastmod = safeLastmod(product._rowUpdatedAt);
-      const images = imageUrls(product).map(url => `<image:image><image:loc>${esc(url)}</image:loc></image:image>`).join('');
+      const images = productImages(product).map(url => `<image:image><image:loc>${esc(url)}</image:loc></image:image>`).join('');
       entries.push(`<url><loc>${esc(productUrl(product.id))}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}${images}</url>`);
     }
     const body = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">${entries.join('')}</urlset>`;
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=600, stale-while-revalidate=3600');
-    res.setHeader('CDN-Cache-Control', 'public, s-maxage=600, stale-while-revalidate=3600');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=120');
+    res.setHeader('CDN-Cache-Control', 'public, s-maxage=60, stale-while-revalidate=120');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     return req.method === 'HEAD' ? res.status(200).end() : res.status(200).send(body);
   } catch (error) {
