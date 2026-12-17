@@ -2,6 +2,7 @@ const {
   SITE,
   getProduct,
   productSchema,
+  productTitle,
   productDescription,
   productUrl,
   plain,
@@ -75,7 +76,18 @@ function renderProductPage(product) {
   const formattedPrice = new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(price);
   const stockText = available ? `Available in stock: ${availableStock}` : 'Currently out of stock';
   const stockClass = available ? 'available' : 'unavailable';
-  const safeDesc = plain(product.desc || product.description || description, 5000);
+  const rawDescription = plain(product.desc || product.description || '', 5000);
+  const genericDescription = /^a new listing (?:in the ajay outfits catalogue|from .+)?\.?$/i.test(rawDescription);
+  const safeDesc = rawDescription && !genericDescription ? rawDescription : description;
+  const sellerName = plain(product.seller || product.sellerShopName || 'Ajay Outfits', 100);
+  const productSize = plain(Array.isArray(product.sizes) ? product.sizes.join(', ') : (product.size || 'Not specified'), 100);
+  const productCondition = plain(product.condition || 'Not specified', 60);
+  const listingRef = String(product.id || '').replace(/[^a-z0-9]/gi, '').slice(-5).toUpperCase();
+  const listingFacts = [
+    ['Brand', brand], ['Category', category], ['Size', productSize],
+    ['Condition', productCondition], ['Seller', sellerName],
+    ['Availability', stockText], ['Listing reference', 'AO-' + listingRef]
+  ];
 
   return `<!doctype html>
 <html lang="en">
@@ -83,7 +95,7 @@ function renderProductPage(product) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f8f8f6">
-<title>${esc(name)} | ${esc(brand)} | Ajay Outfits</title>
+<title>${esc(productTitle(product))}</title>
 <meta name="description" content="${esc(description)}">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
 <link rel="canonical" href="${esc(url)}">
@@ -165,6 +177,14 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
 .description-wrap{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:22px 0;margin:6px 0 24px}
 .description-label{display:block;margin-bottom:9px;color:var(--muted);font-size:9px;font-weight:800;letter-spacing:.18em;text-transform:uppercase}
 .description{margin:0;color:var(--muted);font-size:14px;line-height:1.85;white-space:pre-line;overflow-wrap:anywhere}
+.listing-details{margin:24px 0 8px;padding:20px 0;border-top:1px solid var(--line)}
+.listing-details h2{margin:0 0 14px;font-size:17px;line-height:1.25;letter-spacing:-.025em}
+.listing-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px;margin:0}
+.listing-facts>div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);min-width:0}
+.listing-facts dt{color:var(--muted);font-size:11px}
+.listing-facts dd{margin:0;text-align:right;font-size:11px;font-weight:700;overflow-wrap:anywhere}
+.listing-note{margin:15px 0 0;color:var(--muted);font-size:12px;line-height:1.75}
+@media(max-width:520px){.listing-facts{grid-template-columns:1fr}}
 .actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:28px}
 .button{min-height:50px;display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:13px 18px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);font-size:9px;font-weight:850;letter-spacing:.13em;text-align:center;text-transform:uppercase;transition:transform .18s,opacity .18s,background .18s,color .18s}
 .button:hover{transform:translateY(-2px);opacity:.88}
@@ -242,6 +262,11 @@ h1{margin:17px 0 10px;font-family:var(--ao-display);font-size:clamp(38px,5vw,66p
         <span class="description-label">Product details</span>
         <div class="description">${esc(safeDesc)}</div>
       </div>
+      <section class="listing-details" aria-labelledby="listing-details-title">
+        <h2 id="listing-details-title">Listing information</h2>
+        <dl class="listing-facts">${listingFacts.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
+        <p class="listing-note">Review the product photos, size, condition and current availability before ordering. Choose “View product in store” to open this exact listing and continue shopping.</p>
+      </section>
       <div class="actions">
         <a class="button" href="${esc(storeProductUrl)}">View product in store</a>
         <a class="button secondary" href="${SITE}/#shop">Continue shopping</a>
@@ -296,7 +321,7 @@ module.exports = async function handler(req, res) {
     }
     const html = renderProductPage(product);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-store, max-age=0, must-revalidate');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=300');
     res.setHeader('X-Robots-Tag', 'index, follow, max-image-preview:large');
     if (req.method === 'HEAD') return res.status(200).end();
     return res.status(200).send(html);
