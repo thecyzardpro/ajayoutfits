@@ -4,7 +4,6 @@ const COOKIE = '__Host-ao_refresh';
 const PKCE_COOKIE = '__Host-ao_pkce';
 const COOKIE_AGE = 60 * 60 * 24 * 30;
 const SENTINEL = 'ao-http-only-refresh-managed';
-
 function parseCookies(header = '') {
   const out = {};
   for (const part of String(header).split(';')) {
@@ -102,10 +101,42 @@ function safeSession(data) {
 function setRefreshCookie(res, token) {
   appendCookies(res, [cookie(COOKIE, token, COOKIE_AGE, 'Lax')]);
 }
-function siteOrigin(req) { return String(process.env.SITE_URL || 'https://ajayoutfits.vercel.app').replace(/\/+$/, ''); }
+
+// Production always uses the canonical public site. Preview deployments use
+// the exact HTTPS Vercel host serving this request, so OAuth returns to the
+// same host that owns the short-lived PKCE cookie. This avoids stale per-build
+// preview URLs in SITE_URL and avoids sending preview users to Production.
+function siteOrigin(req) {
+  if (process.env.VERCEL_ENV === 'production') {
+    const configured = String(process.env.SITE_URL || 'https://ajayoutfits.vercel.app').replace(/\/+$/, '');
+    const parsed = new URL(configured);
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'ajayoutfits.vercel.app') {
+      throw new Error('Production SITE_URL is not an approved HTTPS origin.');
+    }
+    return parsed.origin;
+  }
+
+  // Permit localhost only for local development; Vercel Preview must match
+  // one of Vercel's trusted deployment/branch host environment values.
+  const requestOrigin = getOrigin(req);
+  const parsed = new URL(requestOrigin);
+  if (!process.env.VERCEL) {
+    if (['localhost', '127.0.0.1'].includes(parsed.hostname)) return parsed.origin;
+    return String(process.env.SITE_URL || parsed.origin).replace(/\/+$/, '');
+  }
+  if (parsed.protocol !== 'https:' || !parsed.hostname.endsWith('.vercel.app')) {
+    throw new Error('Preview origin is not an approved HTTPS Vercel host.');
+  }
+  const trustedHosts = [process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL]
+    .filter(Boolean)
+    .map(value => String(value).replace(/^https?:\/\//i, '').split('/')[0].toLowerCase());
+  if (!trustedHosts.includes(parsed.host.toLowerCase())) {
+    throw new Error('Preview host does not match this Vercel deployment.');
+  }
+  return parsed.origin;
+}
 function redirectUri(req) { return `${siteOrigin(req)}/api/auth?action=oauth-callback`; }
 function base64url(buf) { return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, ''); }
-
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, private');
   res.setHeader('Pragma', 'no-cache');
@@ -113,7 +144,6 @@ module.exports = async function handler(req, res) {
   try { q = query(req); } catch (_) { return json(res, 400, { error: 'Invalid request URL.' }); }
   const { action, params } = q;
   const cookies = parseCookies(req.headers.cookie || '');
-
   try {
     if (action === 'oauth-callback') {
       if (req.method !== 'GET') return json(res, 405, { error: 'Method not allowed.' });
@@ -128,7 +158,6 @@ module.exports = async function handler(req, res) {
         return redirect(res, `${siteOrigin(req)}/?ao_auth=1`, [cookie(COOKIE, session.refresh_token, COOKIE_AGE, 'Lax'), clearCookie(PKCE_COOKIE, 'Lax')]);
       } catch (_) { return redirect(res, `${siteOrigin(req)}/?ao_auth_error=oauth`, [clearCookie(PKCE_COOKIE, 'Lax')]); }
     }
-
     if (action === 'verify') {
       if (req.method !== 'GET') return json(res, 405, { error: 'Method not allowed.' });
       const tokenHash = params.get('token_hash') || '';
@@ -146,7 +175,6 @@ module.exports = async function handler(req, res) {
       const email = encodeURIComponent(String(verified.user?.email || '').slice(0, 254));
       return redirect(res, `${siteOrigin(req)}/?ao_email_confirm=1&verified=1${email ? `&email=${email}` : ''}`);
     }
-
     if (action === 'oauth-start') {
       if (req.method !== 'GET') return json(res, 405, { error: 'Method not allowed.' });
       const { url } = config();
@@ -160,7 +188,6 @@ module.exports = async function handler(req, res) {
       authorize.searchParams.set('prompt', 'select_account');
       return redirect(res, authorize.toString(), [cookie(PKCE_COOKIE, verifier, 600, 'Lax')]);
     }
-
     if (action === 'session') {
       if (req.method !== 'GET') return json(res, 405, { error: 'Method not allowed.' });
       const fetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
@@ -180,21 +207,18 @@ module.exports = async function handler(req, res) {
         return json(res, 503, { error: 'Secure session service is temporarily unavailable. Please retry.' });
       }
     }
-
     if (!['password', 'signup', 'recover', 'refresh', 'logout'].includes(action)) {
       return json(res, 404, { error: 'Authentication action not found.' });
     }
     if (req.method !== 'POST') return json(res, 405, { error: 'POST required.' });
     if (!isSameOrigin(req)) return json(res, 403, { error: 'Cross-origin request blocked.' });
     const body = await readBody(req);
-
     if (action === 'password') {
       const data = await supabase('token?grant_type=password', 'POST', { email: body.email, password: body.password });
       if (!data.refresh_token) throw new Error('Sign-in did not return a refresh token.');
       setRefreshCookie(res, data.refresh_token);
       return json(res, 200, { session: safeSession(data) });
     }
-
     if (action === 'signup') {
       const callback = `${siteOrigin(req)}/api/auth?action=verify&type=signup`;
       const data = await supabase(`signup?redirect_to=${encodeURIComponent(callback)}`, 'POST', {
@@ -203,13 +227,11 @@ module.exports = async function handler(req, res) {
       if (data.refresh_token) setRefreshCookie(res, data.refresh_token);
       return json(res, 200, { user: data.user || null, session: safeSession(data) });
     }
-
     if (action === 'recover') {
       const callback = `${siteOrigin(req)}/api/auth?action=verify&type=recovery`;
       await supabase(`recover?redirect_to=${encodeURIComponent(callback)}`, 'POST', { email: body.email });
       return json(res, 200, { success: true });
     }
-
     if (action === 'refresh') {
       const refreshToken = cookies[COOKIE];
       if (!refreshToken) return json(res, 401, { error: 'Your session has expired. Please sign in again.' });
@@ -218,7 +240,6 @@ module.exports = async function handler(req, res) {
       setRefreshCookie(res, data.refresh_token);
       return json(res, 200, { session: safeSession(data) });
     }
-
     if (action === 'logout') {
       const accessToken = String(body.access_token || '');
       if (accessToken) {
