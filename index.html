@@ -6,11 +6,14 @@
  const cacheKey=id=>'ao_role_cache_v1_'+String(id||'');
  const readCachedRole=id=>{try{const r=localStorage.getItem(cacheKey(id));return ['customer','seller','admin'].includes(r)?r:''}catch(_){return ''}};
  const apply=(id)=>{const role=readCachedRole(id);const root=document.documentElement;root.dataset.aoRoleFast=role||'unknown';root.dataset.aoRoleFastUser=String(id||'');};
- // The new server-managed auth flow never persists Supabase sessions in browser storage.
- // Remove legacy SDK auth blobs from older releases so refresh tokens are not left behind.
- try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.endsWith('-auth-token'))localStorage.removeItem(k)}}catch(_){}
- apply('');
- document.documentElement.dataset.aoRoleFast='customer';document.documentElement.dataset.aoRoleFastUser='';
+ try{
+  let userId='',hasAuthToken=false;
+  for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!k||!k.endsWith('-auth-token'))continue;hasAuthToken=true;try{const v=JSON.parse(localStorage.getItem(k)||'null');const u=v?.user||v?.currentSession?.user||v?.session?.user;if(u?.id){userId=String(u.id);break}}catch(_){}}
+  apply(userId);
+  // Public visitors are customer-level by default, so the shopping icons render on first paint.
+  // If an auth token exists but its user cannot be read yet, keep the safe unknown state until verified.
+  if(!hasAuthToken&&!userId){document.documentElement.dataset.aoRoleFast='customer';document.documentElement.dataset.aoRoleFastUser='';}
+ }catch(_){apply('')}
  window.addEventListener('ao:auth-change',e=>{const id=String(e?.detail?.user?.id||'');apply(id)});
  window.addEventListener('ao:role-reset',()=>apply(''));
  window.__aoSetRoleFastCache=(id,role)=>{try{if(id&&['customer','seller','admin'].includes(role))localStorage.setItem(cacheKey(id),role)}catch(_){}apply(id)};
@@ -2423,126 +2426,16 @@ window.AJAY_SUPABASE_CONFIG = window.AJAY_SUPABASE_CONFIG || {
   anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRmZmh3bWxvampvc2dzcHp3dHpqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMxMjEwNDksImV4cCI6MjEwODY5NzA0OX0.1xbvb65yv0QDxPLg_04wp_ayP8vGpkClf-c_ILXNzMc'
 };
 window.ajaySupabase = null;
-const AO_HTTP_ONLY_REFRESH_SENTINEL = 'ao-http-only-refresh-managed';
-async function aoAuthApi(action, body) {
-  const response = await fetch('/api/auth?action=' + encodeURIComponent(action), {
-    method: body === undefined ? 'GET' : 'POST',
-    credentials: 'same-origin',
-    cache: 'no-store',
-    headers: body === undefined ? { 'Accept': 'application/json' } : { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body)
-  });
-  let data = {}; try { data = await response.json(); } catch (_) {}
-  if (!response.ok) { const error = new Error(data.error || 'Account service is temporarily unavailable.'); error.status = response.status; error.code = data.code || ''; throw error; }
-  return data;
-}
-async function aoApplyBffSession(client, session) {
-  if (!client?.auth || !session?.access_token) return null;
-  const result = await client.auth.setSession({ access_token: session.access_token, refresh_token: AO_HTTP_ONLY_REFRESH_SENTINEL });
-  if (result?.error) throw result.error;
-  return result?.data?.session || null;
-}
-async function restoreAjayBffSession(client) {
-  try { const data = await aoAuthApi('session'); if (data?.session) await aoApplyBffSession(client, data.session); }
-  catch (error) { console.warn('[Auth] Secure session restore deferred:', error?.message || error); }
-}
-function installAjayHttpOnlyAuth(client) {
-  const auth = client.auth;
-  const raw = {
-    setSession: auth.setSession.bind(auth),
-    signOut: auth.signOut.bind(auth),
-    getSession: auth.getSession.bind(auth)
-  };
-  let authChannel = null;
-  try {
-    if ('BroadcastChannel' in window) {
-      authChannel = new BroadcastChannel('ao-auth-state');
-      authChannel.onmessage = event => {
-        if (event?.data?.type === 'signed-out') void raw.signOut({ scope: 'local' });
-        if (event?.data?.type === 'signed-in') void restoreAjayBffSession(client);
-      };
-    }
-  } catch (_) { authChannel = null; }
-  auth.signInWithPassword = async credentials => {
-    const data = await aoAuthApi('password', { email: credentials.email, password: credentials.password });
-    const session = await aoApplyBffSession(client, data.session);
-    try { authChannel?.postMessage({ type: 'signed-in' }); } catch (_) {}
-    return { data: { user: session?.user || data.session?.user || null, session }, error: null };
-  };
-  auth.signUp = async ({ email, password, options = {} } = {}) => {
-    const data = await aoAuthApi('signup', { email, password, data: options.data || {} });
-    const session = data.session ? await aoApplyBffSession(client, data.session) : null;
-    if (session) { try { authChannel?.postMessage({ type: 'signed-in' }); } catch (_) {} }
-    return { data: { user: session?.user || data.user || null, session }, error: null };
-  };
-  auth.signInWithOAuth = async ({ provider } = {}) => {
-    if (String(provider || '').toLowerCase() !== 'google') throw new Error('This sign-in provider is not configured for the secure server flow.');
-    window.location.assign('/api/auth?action=oauth-start');
-    return { data: { provider: 'google', url: null }, error: null };
-  };
-  auth.resetPasswordForEmail = async email => {
-    await aoAuthApi('recover', { email });
-    return { data: {}, error: null };
-  };
-  auth.signOut = async options => {
-    const current = await raw.getSession();
-    const accessToken = current?.data?.session?.access_token || '';
-    await aoAuthApi('logout', { access_token: accessToken });
-    try { authChannel?.postMessage({ type: 'signed-out' }); } catch (_) {}
-    return raw.signOut({ scope: 'local' });
-  };
-  let refreshTimer = 0, refreshing = false;
-  const scheduleRefresh = session => {
-    if (refreshTimer) clearTimeout(refreshTimer);
-    const expiresAt = Number(session?.expires_at || 0) * 1000;
-    if (!expiresAt) return;
-    const delay = Math.max(15000, expiresAt - Date.now() - 120000);
-    refreshTimer = setTimeout(refresh, Math.min(delay, 2147480000));
-  };
-  const refresh = async () => {
-    if (refreshing || document.visibilityState === 'prerender') return;
-    refreshing = true;
-    try {
-      const data = await aoAuthApi('refresh', {});
-      if (data?.session) { const session = await aoApplyBffSession(client, data.session); scheduleRefresh(session); }
-    } catch (error) {
-      if (error?.status === 401 || error?.status === 400) {
-        try { await aoAuthApi('logout', {}); } catch (_) {}
-        try { await raw.signOut({ scope: 'local' }); } catch (_) {}
-      } else { refreshTimer = setTimeout(refresh, 20000); }
-      console.warn('[Auth] Background session refresh:', error?.message || error);
-    } finally { refreshing = false; }
-  };
-  auth.onAuthStateChange((event, session) => {
-    if (session?.access_token) scheduleRefresh(session);
-    else if (event === 'SIGNED_OUT' && refreshTimer) { clearTimeout(refreshTimer); refreshTimer = 0; }
-  });
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return;
-    raw.getSession().then(({ data }) => {
-      const expiresAt = Number(data?.session?.expires_at || 0) * 1000;
-      if (data?.session && expiresAt && expiresAt - Date.now() < 180000) void refresh();
-    }).catch(() => {});
-  });
-}
 window.aoSupabaseReady = (function initAjaySupabase(){
   const cfg = window.AJAY_SUPABASE_CONFIG;
   if (!cfg || !cfg.url || !cfg.anonKey || cfg.url.includes('YOUR-PROJECT-REF') || cfg.anonKey.includes('YOUR_SUPABASE')) return Promise.resolve(null);
   return new Promise(resolve => {
     let settled = false, failures = 0, bootstrapTimer = 0;
     const finish = value => { if(settled)return; settled=true; window.clearTimeout(bootstrapTimer); resolve(value||null); };
-    const start = async () => {
+    const start = () => {
       try {
         if (window.supabase?.createClient) {
-          if (!window.ajaySupabase) {
-            const client = window.supabase.createClient(cfg.url, cfg.anonKey, {
-              auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, flowType: 'pkce' }
-            });
-            window.ajaySupabase = client;
-            installAjayHttpOnlyAuth(client);
-            window.__aoBffRestorePromise = restoreAjayBffSession(client);
-          }
-          if (window.__aoBffRestorePromise) await window.__aoBffRestorePromise;
+          window.ajaySupabase = window.ajaySupabase || window.supabase.createClient(cfg.url, cfg.anonKey);
           finish(window.ajaySupabase);
         } else { failures++; if(failures>=2)finish(null); }
       } catch(err) { console.warn('Supabase client initialization failed:',err); finish(null); }
@@ -3465,9 +3358,8 @@ $('#showLogin').addEventListener('click',()=>aoSetAuthMode('login'));$('#showReg
 $('#aoGoogleAuthButton')?.addEventListener('click',async()=>{const button=$('#aoGoogleAuthButton'),db=window.ajaySupabase;if(!db?.auth?.signInWithOAuth){aoAuthMessage('Google sign-in is not available yet. Please try again shortly.','error');return}button.disabled=true;button.setAttribute('aria-busy','true');const label=button.querySelector('span');if(label)label.textContent='Connecting to Google…';try{const redirect=new URL(window.location.href);redirect.hash='';redirect.search='';const {error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:redirect.href,queryParams:{prompt:'select_account'}}});if(error)throw error;}catch(err){console.error('[Google sign-in] OAuth could not start:',err);aoAuthMessage(err?.message||'Google sign-in could not start. Check the Supabase Google provider settings.','error');button.disabled=false;button.removeAttribute('aria-busy');if(label)label.textContent='Continue with Google';}});
 $('#authSwitchText').addEventListener('click',e=>{if(e.target.id==='authSwitch')aoSetAuthMode(aoAuthMode==='login'?'register':'login')});
 function aoAuthMessage(message,kind=''){const el=$('#accountStatus');el.textContent=message;el.dataset.kind=kind;}
-(function aoHandleServerAuthErrors(){const params=new URLSearchParams(location.search);const code=params.get('ao_auth_error');if(!code)return;setTimeout(()=>{try{aoSetAuthMode('login');openModal('accountModal');aoAuthMessage(code==='oauth'?'Google sign-in could not be completed. Please try again.':'This secure email link is invalid or expired. Request a new link and try again.','error');const clean=new URL(location.href);clean.searchParams.delete('ao_auth_error');history.replaceState({},document.title,clean.pathname+clean.search+clean.hash)}catch(_){}},0)})();
 async function aoRefreshAuthUI(){if(window.__aoPasswordRecoveryActive||((typeof aoIsRecoveryUrl==='function')&&aoIsRecoveryUrl())||((typeof aoIsEmailConfirmationReturn==='function')&&aoIsEmailConfirmationReturn()))return;const db=window.ajaySupabase;if(!db)return;try{const {data:{session}}=await db.auth.getSession();if(session?.user){profile={name:session.user.user_metadata?.full_name||session.user.email?.split('@')[0]||'',email:session.user.email||'',phone:session.user.user_metadata?.phone||''};$('#customerName').value=profile.name;$('#customerEmail').value=profile.email;$('#authHeading').textContent='You’re signed in.';$('#authIntro').textContent='Your Ajay Outfits account is ready.';$('#accountForm').hidden=true;$('#logoutBtn').hidden=false;const ordersBtn=document.getElementById('aoMyOrdersButton');if(ordersBtn){ordersBtn.hidden=false;ordersBtn.style.display='inline-flex'}aoAuthMessage('You are signed in to your account.','success');aoSyncTopAccount()}else{profile=null;aoSyncTopAccount();$('#accountForm').hidden=false;$('#logoutBtn').hidden=true;const ordersBtn=document.getElementById('aoMyOrdersButton');if(ordersBtn){ordersBtn.hidden=true;ordersBtn.style.display='none'}aoSetAuthMode('login')}}catch(err){console.warn('Could not read account session',err)}}
-function aoSyncTopAccount(){const box=document.getElementById('aoAccountActions'),btn=document.getElementById('accountBtn');if(!box||!btn)return;const signed=!!(window.ajaySupabase&&(window.aoCurrentUser?.id||profile?.email));box.hidden=!signed;box.style.setProperty('display',signed?'inline-flex':'none','important');btn.hidden=false;btn.style.removeProperty('display');btn.setAttribute('aria-label',signed?'Account overview':'Sign in or create an account');btn.title=signed?'Account overview':'Sign in or create an account';const orders=document.getElementById('aoTopOrders');if(orders){const admin=typeof aoIsAdmin==='function'&&aoIsAdmin();orders.setAttribute('aria-label',admin?'Customer Orders':'My Orders');orders.title=admin?'Customer Orders':'My Orders'}}
+function aoSyncTopAccount(){const box=document.getElementById('aoAccountActions'),btn=document.getElementById('accountBtn');if(!box||!btn)return;const signed=!!(window.ajaySupabase&&(window.aoCurrentUser?.id||profile?.email));box.hidden=!signed;btn.hidden=false;btn.style.removeProperty('display');btn.setAttribute('aria-label',signed?'Account overview':'Sign in or create an account');btn.title=signed?'Account overview':'Sign in or create an account';const orders=document.getElementById('aoTopOrders');if(orders){const admin=typeof aoIsAdmin==='function'&&aoIsAdmin();orders.setAttribute('aria-label',admin?'Customer Orders':'My Orders');orders.title=admin?'Customer Orders':'My Orders'}}
 document.getElementById('aoTopOrders')?.addEventListener('click',()=>{const b=document.getElementById('aoMyOrdersButton');if(b)b.click();else openModal('aoOrdersModal')});
 document.getElementById('aoTopSignOut')?.addEventListener('click',()=>document.getElementById('logoutBtn')?.click());
 $('#accountBtn').addEventListener('click',async()=>{await aoOpenAccountDashboard()});
@@ -3568,13 +3460,6 @@ function aoShowEmailConfirmationLogin(email,message){
 }
 async function aoHandleEmailConfirmationReturn(){
   if(!aoIsEmailConfirmationReturn()||!window.ajaySupabase)return;
-  const query=new URLSearchParams(window.location.search);
-  if(query.get('verified')==='1'){
-    const email=query.get('email')||'';
-    aoShowEmailConfirmationLogin(email,'Email verified successfully. Please enter your password to sign in.');
-    try{const clean=new URL(window.location.href);['ao_email_confirm','verified','email'].forEach(k=>clean.searchParams.delete(k));history.replaceState({},document.title,clean.pathname+clean.search)}catch(_){}
-    return;
-  }
   const db=window.ajaySupabase;
   let user=null;
   // Supabase may need a moment to exchange the confirmation token in the URL for a session.
