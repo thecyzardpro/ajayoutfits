@@ -170,8 +170,11 @@ async function rateLimit(req, action, identity = '') {
   const redisUrl = String(process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/$/, '');
   const redisToken = String(process.env.UPSTASH_REDIS_REST_TOKEN || '');
   if (redisUrl && redisToken) {
-    const script = "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]); end; return n";
-    let retryAfter = 1;
+    // Increment and read the remaining key TTL atomically. Returning the TTL
+    // avoids telling clients to wait the full policy window when most of it
+    // has already elapsed.
+    const script = "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]); end; local ttl=redis.call('TTL',KEYS[1]); return {n,ttl}";
+    let retryAfter = 0;
     for (const key of keys) {
       const response = await fetch(`${redisUrl}/pipeline`, {
         method: 'POST',
@@ -180,11 +183,18 @@ async function rateLimit(req, action, identity = '') {
       });
       if (!response.ok) throw new Error('Rate-limit service is unavailable.');
       const result = await response.json();
-      const count = Number(result?.[0]?.result);
-      if (!Number.isFinite(count)) throw new Error('Rate-limit service returned an invalid response.');
-      if (count > policy.limit) retryAfter = Math.max(retryAfter, policy.window);
+      const values = result?.[0]?.result;
+      const count = Number(Array.isArray(values) ? values[0] : NaN);
+      const ttl = Number(Array.isArray(values) ? values[1] : NaN);
+      if (!Number.isFinite(count) || !Number.isFinite(ttl)) throw new Error('Rate-limit service returned an invalid response.');
+      if (count > policy.limit) {
+        // Redis TTL is seconds, rounded down. Use at least one second and
+        // retain a safe policy-window fallback for an unexpected non-expiring key.
+        const remaining = ttl >= 0 ? Math.max(1, ttl) : policy.window;
+        retryAfter = Math.max(retryAfter, remaining);
+      }
     }
-    if (retryAfter > 1) return { allowed: false, retryAfter };
+    if (retryAfter > 0) return { allowed: false, retryAfter };
     return { allowed: true };
   }
   // Per-instance fallback. Configure Upstash for a durable, cross-instance limit on Vercel.
