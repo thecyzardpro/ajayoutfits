@@ -157,6 +157,7 @@ async function rateLimit(req, action, identity = '') {
     signup: { limit: 5, window: 3600 },
     recover: { limit: 5, window: 3600 },
     verify: { limit: 10, window: 900 },
+    'recover-verify': { limit: 10, window: 900 },
     refresh: { limit: 60, window: 60 },
     session: { limit: 60, window: 60 },
     logout: { limit: 30, window: 60 },
@@ -301,13 +302,13 @@ module.exports = async function handler(req, res) {
         return json(res, 503, { error: 'Secure session service is temporarily unavailable. Please retry.' });
       }
     }
-    if (!['password', 'signup', 'recover', 'refresh', 'logout', 'verify'].includes(action)) {
+    if (!['password', 'signup', 'recover', 'recover-verify', 'refresh', 'logout', 'verify'].includes(action)) {
       return json(res, 404, { error: 'Authentication action not found.' });
     }
     if (req.method !== 'POST') return json(res, 405, { error: 'POST required.' });
     if (!isSameOrigin(req)) return json(res, 403, { error: 'Cross-origin request blocked.' });
     const body = await readBody(req);
-    const identity = action === 'password' || action === 'signup' || action === 'recover'
+    const identity = action === 'password' || action === 'signup' || action === 'recover' || action === 'recover-verify'
       ? String(body.email || '').trim().toLowerCase()
       : action === 'verify' ? String(body.token_hash || '') : '';
     const limit = await rateLimit(req, action, identity);
@@ -330,6 +331,17 @@ module.exports = async function handler(req, res) {
       const callback = `${siteOrigin(req)}/api/auth?action=verify&type=recovery`;
       await supabase(`recover?redirect_to=${encodeURIComponent(callback)}`, 'POST', { email: body.email });
       return json(res, 200, { success: true });
+    }
+    if (action === 'recover-verify') {
+      const email = String(body.email || '').trim().toLowerCase();
+      const token = String(body.token || '').trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !/^\d{6,10}$/.test(token)) {
+        return json(res, 400, { error: 'Enter the email address and the verification code from your message.' });
+      }
+      const verified = await supabase('verify', 'POST', { email, token, type: 'recovery' });
+      if (!verified.refresh_token || !verified.access_token || !verified.user) throw new Error('The recovery code could not be verified. Request a new code and try again.');
+      setRefreshCookie(res, verified.refresh_token);
+      return json(res, 200, { session: safeSession(verified) });
     }
     if (action === 'refresh') {
       const refreshToken = cookies[COOKIE];
