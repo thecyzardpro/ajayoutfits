@@ -17,11 +17,17 @@ async function redis(command) {
   const url = String(process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/$/, '');
   const token = String(process.env.UPSTASH_REDIS_REST_TOKEN || '');
   if (!url || !token) throw new Error('Server-side session storage is not configured. Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN.');
-  const response = await fetch(`${url}/pipeline`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify([command])
-  });
+  let response;
+  try {
+    response = await fetch(`${url}/pipeline`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify([command]),
+      signal: AbortSignal.timeout(8000)
+    });
+  } catch (_) {
+    throw new Error('Session storage is temporarily unavailable.');
+  }
   if (!response.ok) throw new Error('Session storage is temporarily unavailable.');
   const result = await response.json();
   if (!Array.isArray(result) || result[0]?.error) throw new Error('Session storage returned an invalid response.');
@@ -47,7 +53,20 @@ async function supabaseRequest(path, method = 'GET', body, accessToken) {
   const { url, key } = envConfig();
   const headers = { apikey: key, Authorization: `Bearer ${accessToken || key}`, Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const response = await fetch(`${url}/auth/v1/${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  let response;
+  try {
+    response = await fetch(`${url}/auth/v1/${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(12000)
+    });
+  } catch (error) {
+    const timeout = error?.name === 'TimeoutError' || error?.name === 'AbortError';
+    const failure = new Error(timeout ? 'Authentication provider timed out.' : 'Authentication provider is temporarily unavailable.');
+    failure.code = timeout ? 'AUTH_TIMEOUT' : 'AUTH_NETWORK_ERROR';
+    throw failure;
+  }
   const raw = await response.text(); let data = {};
   try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { message: raw.slice(0, 400) }; }
   if (!response.ok) { const error = new Error(data.msg || data.message || data.error_description || data.error || `Authentication request failed (${response.status}).`); error.status = response.status; error.code = data.code || data.error_code || ''; throw error; }
@@ -79,42 +98,60 @@ async function getFreshSession(id) {
   let record = await readSession(id);
   if (!record) return null;
   if (Number(record.expires_at || 0) > Math.floor(Date.now() / 1000) + 180) return record;
+
+  const sessionKey = SESSION_PREFIX + digest(id);
   const lockKey = 'ao:session-refresh-lock:' + digest(id);
-  const lock = crypto.randomBytes(12).toString('hex');
-  const acquired = await redis(['SET', lockKey, lock, 'NX', 'EX', '12']);
+  const lock = crypto.randomBytes(16).toString('hex');
+  // Keep the lease comfortably above the combined worst-case time for the
+  // bounded Redis reads/writes and the bounded Supabase refresh request.
+  // This prevents another serverless worker from reusing a rotating token
+  // while the first worker is still completing its compare-and-swap.
+  const acquired = await redis(['SET', lockKey, lock, 'NX', 'EX', '60']);
+
   if (acquired !== 'OK') {
-    for (let i = 0; i < 8; i++) {
-      await new Promise(resolve => setTimeout(resolve, 250));
+    // Another request owns the refresh. Wait for its compare-and-swap write,
+    // but fail closed if it does not finish; never start a parallel refresh.
+    for (let i = 0; i < 30; i++) {
+      await new Promise(resolve => setTimeout(resolve, 500));
       record = await readSession(id);
       if (!record) return null;
       if (Number(record.expires_at || 0) > Math.floor(Date.now() / 1000) + 150) return record;
     }
-    throw new Error('Session refresh is busy. Retry the request.');
+    throw new Error('Session refresh is still in progress. Retry shortly.');
   }
+
   try {
-    const sessionKey = SESSION_PREFIX + digest(id);
     const currentRaw = await redis(['GET', sessionKey]);
     if (!currentRaw) return null;
     try { record = JSON.parse(currentRaw); } catch (_) { return null; }
     if (!record?.refresh_token || !record?.user) return null;
-    if (Number(record.expires_at || 0) <= Math.floor(Date.now() / 1000) + 180) {
-      let refreshed;
-      try { refreshed = await supabaseRequest('token?grant_type=refresh_token', 'POST', { refresh_token: record.refresh_token }); }
-      catch (error) {
-        if ([400, 401].includes(Number(error.status))) { try { await deleteSession(id); } catch (_) {} }
-        throw error;
+
+    // A previous worker may have completed immediately before this lock was acquired.
+    if (Number(record.expires_at || 0) > Math.floor(Date.now() / 1000) + 180) return record;
+
+    let refreshed;
+    try {
+      refreshed = await supabaseRequest('token?grant_type=refresh_token', 'POST', { refresh_token: record.refresh_token });
+    } catch (error) {
+      // Only invalidate the exact session version that failed. If another
+      // request already rotated the refresh token, preserve that newer session.
+      if ([400, 401].includes(Number(error.status))) {
+        const deleteIfUnchanged = "if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) else return 0 end";
+        try { await redis(['EVAL', deleteIfUnchanged, '1', sessionKey, currentRaw]); } catch (_) {}
       }
-      const next = { ...record, ...normalizeRecord(refreshed), created_at: record.created_at || Date.now() };
-      // Compare-and-swap prevents an in-flight refresh from recreating a
-      // session after logout has deleted it.
-      const script = "if redis.call('GET',KEYS[1])==ARGV[1] then redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[3]); return 1 else return 0 end";
-      const saved = await redis(['EVAL', script, '1', sessionKey, currentRaw, JSON.stringify(next), String(COOKIE_AGE)]);
-      if (Number(saved) !== 1) return await readSession(id);
-      record = next;
+      throw error;
     }
-    return record;
+
+    const next = { ...record, ...normalizeRecord(refreshed), created_at: record.created_at || Date.now() };
+    const saveIfUnchanged = "if redis.call('GET',KEYS[1])==ARGV[1] then redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[3]); return 1 else return 0 end";
+    const saved = await redis(['EVAL', saveIfUnchanged, '1', sessionKey, currentRaw, JSON.stringify(next), String(COOKIE_AGE)]);
+    if (Number(saved) !== 1) return await readSession(id);
+    return next;
   } finally {
-    try { await redis(['EVAL', "if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) else return 0 end", '1', lockKey, lock]); } catch (_) {}
+    // Release only our own lock; never delete a lock acquired by another worker.
+    try {
+      await redis(['EVAL', "if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) else return 0 end", '1', lockKey, lock]);
+    } catch (_) {}
   }
 }
 async function getAccessToken(id) {
@@ -129,11 +166,22 @@ async function createRealtimeTicket(sessionId) {
 }
 async function resolveRealtimeTicket(ticket) {
   if (!/^[A-Za-z0-9_-]{40,60}$/.test(String(ticket || ''))) return null;
-  const raw = await redis(['GET', RELAY_PREFIX + digest(ticket)]);
+  const ticketKey = RELAY_PREFIX + digest(ticket);
+  const raw = await redis(['GET', ticketKey]);
   if (!raw) return null;
   let data; try { data = JSON.parse(raw); } catch (_) { return null; }
-  if (!data?.session_id) return envConfig().key;
-  return getAccessToken(data.session_id);
+
+  // Resolve/refresh first. A transient refresh failure must not burn the ticket.
+  const accessToken = data?.session_id
+    ? await getAccessToken(data.session_id)
+    : envConfig().key;
+  if (!accessToken) return null;
+
+  // Consume atomically only after successful resolution. Concurrent replays
+  // cannot both obtain a token; a failed refresh leaves the ticket retryable.
+  const consume = "if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) else return 0 end";
+  const consumed = await redis(['EVAL', consume, '1', ticketKey, raw]);
+  return Number(consumed) === 1 ? accessToken : null;
 }
 function publicSession(record) {
   if (!record?.user) return null;
