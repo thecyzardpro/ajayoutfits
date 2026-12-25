@@ -4972,6 +4972,27 @@ function renderStaffOrders(){
  if(sellerHost){const tab=sellerHost.dataset.aoTab||'active';const list=visibleNotHidden(ownSellerOrders()).filter(o=>tab==='delivered'?orderDelivered(o):!orderDelivered(o)).slice().sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));sellerHost.innerHTML=tabMarkup('seller',tab)+(list.length?list.map(o=>orderCard(o,'staff')).join(''):`<div class="ao-order-card">No ${tab==='delivered'?'delivered':'active'} orders for this shop.</div>`);aoRestoreOrderWorkspace(sellerHost,sellerWorkspaceState);}
 }
 window.aoRenderStaffOrders=renderStaffOrders;
+let aoCustomerOrdersFastPromise=null;
+async function aoRefreshCustomerOrdersFast(user){
+ const db=window.ajaySupabase;if(!db||!user?.id||window.__aoLogoutPending||window.__aoSignedOutLatch)return;
+ if(aoCustomerOrdersFastPromise)return aoCustomerOrdersFastPromise;
+ const authEpoch=Number(window.__aoAuthEpoch)||0;
+ aoCustomerOrdersFastPromise=(async()=>{
+  const timeout=(promise,ms)=>Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error('timeout')),ms))]);
+  try{
+   const requests=[db.from('ao_orders').select('id,data').eq('data->>customerUserId',String(user.id))];
+   if(user.email)requests.push(db.from('ao_orders').select('id,data').eq('data->>email',String(user.email)));
+   const results=await timeout(Promise.all(requests),9000);
+   if(window.__aoLogoutPending||window.__aoSignedOutLatch||authEpoch!==(Number(window.__aoAuthEpoch)||0))return;
+   const rows=[];for(const result of results){if(result?.error)throw result.error;if(Array.isArray(result?.data))rows.push(...result.data)}
+   const byId=new Map();for(const row of rows){if(row?.data&&typeof row.data==='object'){const value={...row.data,id:String(row.id||row.data.id||'')};byId.set(value.id||JSON.stringify(value),value)}}
+   if(byId.size){const fresh=[...byId.values()];const freshIds=new Set(fresh.map(o=>String(o.id||'')));orders=[...orders.filter(o=>!freshIds.has(String(o?.id||''))&&!((o?.customerUserId&&String(o.customerUserId)===String(user.id))||(user.email&&emailKey(o?.email)===emailKey(user.email)))),...fresh];write('orders',orders);aoLastSyncedOrders=new Map(orders.filter(o=>o&&o.id!=null).map(o=>[String(o.id),aoRecordFingerprint(o)]));}
+   window.__aoInitialOrderHydrationComplete=true;
+   if(typeof window.aoRenderCustomerOrders==='function'&&document.getElementById('aoOrdersModal')?.classList.contains('show'))window.aoRenderCustomerOrders();
+  }catch(_){/* Keep the instant cached view; Realtime/background hydration can retry. */}
+ })().finally(()=>{aoCustomerOrdersFastPromise=null});
+ return aoCustomerOrdersFastPromise;
+}
 function ensureModal(){
  if(!$ao('#aoOrdersModal')){
   const modal=document.createElement('div');modal.className='modal';modal.id='aoOrdersModal';
@@ -4989,10 +5010,21 @@ function ensureModal(){
   const btn=document.createElement('button');btn.type='button';btn.className='chip';btn.id='aoMyOrdersButton';btn.textContent='Customer Orders & receipts';btn.hidden=true;
   account.insertAdjacentElement('afterend',btn);
   btn.addEventListener('click',async()=>{
-   if(window.__aoLogoutPending||window.__aoSignedOutLatch)return;const authEpochAtStart=Number(window.__aoAuthEpoch)||0;const db=window.ajaySupabase;let session=null;
-   if(db){try{const r=await db.auth.getSession();if(window.__aoLogoutPending||window.__aoSignedOutLatch||authEpochAtStart!==(Number(window.__aoAuthEpoch)||0))return;session=r.data?.session||null}catch(_){}}
-   if(!session?.user){btn.hidden=true;await aoRefreshAuthUI();openModal('accountModal');return;}
-   aoCurrentUser=session.user;renderCustomerOrders();openModal('aoOrdersModal');
+   if(window.__aoLogoutPending||window.__aoSignedOutLatch)return;
+   const db=window.ajaySupabase;
+   // Use the already-known signed-in user and cached order snapshot for instant opening.
+   let user=window.aoCurrentUser||null;
+   if(!user?.id&&typeof aoCurrentUser!=='undefined')user=aoCurrentUser;
+   if(!user?.id){
+    const authEpochAtStart=Number(window.__aoAuthEpoch)||0;
+    try{const r=await db?.auth.getSession();if(window.__aoLogoutPending||window.__aoSignedOutLatch||authEpochAtStart!==(Number(window.__aoAuthEpoch)||0))return;user=r?.data?.session?.user||null}catch(_){}
+   }
+   if(!user?.id){btn.hidden=true;await aoRefreshAuthUI();openModal('accountModal');return;}
+   window.aoCurrentUser=user;try{aoCurrentUser=user}catch(_){}
+   renderCustomerOrders();openModal('aoOrdersModal');
+   // Fetch only this customer's records after the modal is visible; never wait on
+   // the full store/admin hydration before showing the cached order list.
+   void aoRefreshCustomerOrdersFast(user);
   });
  }
  function aoSyncMyOrdersVisibility(){
@@ -9390,7 +9422,7 @@ html[data-theme="dark"] body footer.footer .footer-brand-block > a.logo.logo-bra
     <div>
       <span class="ao-cookie-eyebrow">Ajay Outfits · Privacy</span>
       <h2 id="ao-cookie-title">Your privacy, your choice.</h2>
-      <p id="ao-cookie-description">We use essential cookies to keep your sign-in secure, protect your session and support checkout. Choose whether to allow optional preference cookies. You can change this choice later.</p>
+      <p id="ao-cookie-description">Essential cookies keep your sign-in secure and support checkout. Choose whether to allow optional preferences. Your choice is saved and can be changed later.</p>
     </div>
   </div>
   <div class="ao-cookie-actions">
@@ -9401,19 +9433,30 @@ html[data-theme="dark"] body footer.footer .footer-brand-block > a.logo.logo-bra
 <script id="ao-cookie-consent-script-v1">
 (()=>{'use strict';
   const KEY='ao_cookie_consent_v1';
+  const MAX_AGE=60*60*24*180;
+  const readCookie=()=>{try{const item=document.cookie.split('; ').find(v=>v.startsWith(KEY+'='));return item?decodeURIComponent(item.slice(KEY.length+1)):''}catch(_){return ''}};
+  const readChoice=()=>{let value='';try{value=localStorage.getItem(KEY)||''}catch(_){}if(value!=='all'&&value!=='essential')value=readCookie();return value==='all'||value==='essential'?value:''};
+  const writeChoice=choice=>{
+    const value=choice==='all'?'all':'essential';
+    try{localStorage.setItem(KEY,value)}catch(_){}
+    // This is the consent-preference cookie itself; the HttpOnly auth/session cookie is untouched.
+    try{document.cookie=KEY+'='+encodeURIComponent(value)+'; Max-Age='+MAX_AGE+'; Path=/; SameSite=Lax; Secure'}catch(_){}
+    window.__aoCookieConsent=value;
+    return value;
+  };
+  window.aoGetCookieConsent=readChoice;
+  window.aoHasOptionalCookieConsent=()=>readChoice()==='all';
   const init=()=>{
     const panel=document.getElementById('ao-cookie-consent-v1');
     if(!panel||panel.dataset.bound==='1')return;
     panel.dataset.bound='1';
-    let saved='';
-    try{saved=localStorage.getItem(KEY)||''}catch(_){}
-    if(saved!=='all'&&saved!=='essential')panel.hidden=false;
+    const saved=readChoice();window.__aoCookieConsent=saved||'';
+    if(!saved)panel.hidden=false;
     panel.querySelectorAll('[data-ao-cookie-choice]').forEach(button=>{
       button.addEventListener('click',()=>{
-        const choice=button.getAttribute('data-ao-cookie-choice')==='all'?'all':'essential';
-        try{localStorage.setItem(KEY,choice)}catch(_){}
+        const choice=writeChoice(button.getAttribute('data-ao-cookie-choice'));
         panel.hidden=true;
-        window.dispatchEvent(new CustomEvent('ao:cookie-consent',{detail:{choice}}));
+        window.dispatchEvent(new CustomEvent('ao:cookie-consent',{detail:{choice,optionalAllowed:choice==='all'}}));
       });
     });
   };
