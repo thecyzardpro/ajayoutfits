@@ -2513,7 +2513,7 @@ async function aoAuthApi(action, body, signal) {
 }
 async function aoApplyBffSession(client, session) {
   if (!client?.auth || !session?.access_token) return null;
-  const result = await client.auth.setSession({ access_token: session.access_token, refresh_token: AO_HTTP_ONLY_REFRESH_SENTINEL });
+  const result = await client.auth.setSession({ access_token: session.access_token, refresh_token: AO_HTTP_ONLY_REFRESH_SENTINEL, user: session.user, token_type: session.token_type || 'bearer', expires_in: session.expires_in, expires_at: session.expires_at });
   if (result?.error) throw result.error;
   return result?.data?.session || null;
 }
