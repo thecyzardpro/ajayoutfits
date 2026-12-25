@@ -1,4 +1,3 @@
-
 'use strict';
 
 const http = require('http');
@@ -138,10 +137,12 @@ async function resolveTicket(ticket) {
       data.error || data.message || ''
     ).slice(0, 140);
 
-    throw new Error(
+    const error = new Error(
       `Realtime ticket resolve failed (${response.status})` +
       (reason ? `: ${reason}` : '')
     );
+    error.status = response.status;
+    throw error;
   }
 
   if (!data.access_token) {
@@ -516,14 +517,18 @@ wss.on('connection', (client, req, ticket, incomingUrl) => {
       });
 
     } catch (error) {
+      const status = Number(error?.status || 0);
       process.stderr.write(
-        `[realtime] connection setup failed: ${String(error?.message || 'authentication failed').slice(0, 220)}\n`
+        `[realtime] connection setup failed: ${String(error?.message || 'unknown error').slice(0, 220)}\n`
       );
 
-      closeBoth(
-        1008,
-        'authentication failed'
-      );
+      // Invalid/expired tickets are client-auth failures. API/network/Redis
+      // outages are transient server failures and must not masquerade as 1008.
+      if (status === 401 || status === 404) {
+        closeBoth(1008, 'ticket rejected');
+      } else {
+        closeBoth(1011, 'authentication service unavailable');
+      }
     }
   };
 
