@@ -2489,7 +2489,7 @@ const AO_HTTP_ONLY_REFRESH_SENTINEL = 'ao-server-managed-session';
         socket.addEventListener('open',event=>{if(this._closed){socket.close();return}this.readyState=1;this.protocol=socket.protocol;this.extensions=socket.extensions;this.dispatchEvent(new Event('open'));for(const item of this._queue.splice(0)){try{socket.send(item)}catch(_){}}});
         socket.addEventListener('message',event=>this.dispatchEvent(new MessageEvent('message',{data:event.data,origin:event.origin,lastEventId:event.lastEventId})));
         socket.addEventListener('error',()=>this.dispatchEvent(new Event('error')));
-        socket.addEventListener('close',event=>{this.readyState=3;try{console.warn('[Realtime relay] WebSocket closed:',{code:event.code,reason:String(event.reason||'').slice(0,120),wasClean:!!event.wasClean})}catch(_){}this.dispatchEvent(new CloseEvent('close',{code:event.code,reason:event.reason,wasClean:event.wasClean}))});
+        socket.addEventListener('close',event=>{this.readyState=3;this.dispatchEvent(new CloseEvent('close',{code:event.code,reason:event.reason,wasClean:event.wasClean}))});
       }catch(error){this.readyState=3;this.dispatchEvent(new Event('error'));this.dispatchEvent(new CloseEvent('close',{code:1006,reason:String(error?.message||'Realtime connection failed').slice(0,120)}))}
     }
     send(data){if(this._closed)throw new Error('WebSocket is closed.');if(this.readyState===1&&this._socket)this._socket.send(data);else if(this.readyState===0)this._queue.push(data);else throw new Error('WebSocket is not open.')}
@@ -2931,8 +2931,8 @@ function aoSubscribeProductBroadcast(){
    .on('broadcast',{event:'brand-identity-updated'},message=>{const identity=message?.payload?.identity;if(!identity?.key)return;window.__aoCloudBrandRegistry[identity.key]={...identity};aoRefreshBrandIdentityUI(identity.key)})
    .subscribe(status=>{
     aoProductBroadcastReady=status==='SUBSCRIBED';
-    if(aoProductBroadcastReady){if(aoProductBroadcastRetryTimer){clearTimeout(aoProductBroadcastRetryTimer);aoProductBroadcastRetryTimer=null}aoProductBroadcastRetryDelay=3000;console.info('[Products] Live broadcast connected');finish(true)}
-    else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)){console.warn('[Products] Live broadcast status:',status,'— retry scheduled');finish(false);if(!aoProductBroadcastRetryTimer){const wait=aoProductBroadcastRetryDelay;aoProductBroadcastRetryDelay=Math.min(aoProductBroadcastRetryDelay*2,30000);aoProductBroadcastRetryTimer=setTimeout(()=>{aoProductBroadcastRetryTimer=null;aoSubscribeProductBroadcast()},wait)}}
+    if(aoProductBroadcastReady){if(aoProductBroadcastRetryTimer){clearTimeout(aoProductBroadcastRetryTimer);aoProductBroadcastRetryTimer=null}aoProductBroadcastRetryDelay=3000;finish(true)}
+    else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)){finish(false);if(!aoProductBroadcastRetryTimer){const wait=aoProductBroadcastRetryDelay;aoProductBroadcastRetryDelay=Math.min(aoProductBroadcastRetryDelay*2,30000);aoProductBroadcastRetryTimer=setTimeout(()=>{aoProductBroadcastRetryTimer=null;aoSubscribeProductBroadcast()},wait)}}
    });
   setTimeout(()=>{if(!settled){finish(aoProductBroadcastReady);if(!aoProductBroadcastReady&&!aoProductBroadcastRetryTimer){const wait=aoProductBroadcastRetryDelay;aoProductBroadcastRetryDelay=Math.min(aoProductBroadcastRetryDelay*2,30000);aoProductBroadcastRetryTimer=setTimeout(()=>{aoProductBroadcastRetryTimer=null;aoSubscribeProductBroadcast()},wait)}}},8000);
  }).finally(()=>{aoProductBroadcastSubscribePromise=null});
@@ -2942,7 +2942,7 @@ async function aoPublishProductBroadcast(product){
  if(!product)return false;
  const ready=await aoSubscribeProductBroadcast();
  if(!ready||!aoProductBroadcastChannel||!aoProductBroadcastReady)return false;
- try{const result=await aoProductBroadcastChannel.send({type:'broadcast',event:'product-upserted',payload:{product,updated_at:new Date().toISOString()}});if(result!=='ok')console.warn('[Products] Broadcast send status:',result);return result==='ok'}catch(err){console.warn('[Products] Broadcast failed:',err?.message||err);return false}
+ try{const result=await aoProductBroadcastChannel.send({type:'broadcast',event:'product-upserted',payload:{product,updated_at:new Date().toISOString()}});if(result!=='ok'){}return result==='ok'}catch(err){return false}
 }
 async function aoPublishBrandIdentityBroadcast(key){const identity=window.__aoCloudBrandRegistry?.[key];if(!identity)return false;const ready=await aoSubscribeProductBroadcast();if(!ready||!aoProductBroadcastChannel||!aoProductBroadcastReady)return false;try{const result=await aoProductBroadcastChannel.send({type:'broadcast',event:'brand-identity-updated',payload:{identity:{key,...identity},updated_at:new Date().toISOString()}});if(result!=='ok')console.warn('[Brands] Realtime broadcast status:',result);return result==='ok'}catch(err){console.warn('[Brands] Realtime broadcast failed:',err?.message||err);return false}}
 
@@ -2985,7 +2985,7 @@ async function aoAdoptBrandLogoAcrossProducts(brand,logo){
  const db=window.ajaySupabase;if(!db)throw new Error('Supabase is not connected; the brand logo could not be shared across products.');
  const {data,error}=await db.from('ao_products').upsert(rows,{onConflict:'id'}).select('id,data');if(error)throw error;
  const saved=new Map((data||[]).map(row=>[String(row.id),row.data||{}]));for(const row of rows){const id=String(row.id),canonical=saved.get(id)||row.data,index=products.findIndex(p=>String(p.id)===id);if(index>=0)products[index]={...canonical};aoLastSyncedProducts.set(id,aoRecordFingerprint(canonical));}
- try{await Promise.all(rows.map(row=>{const index=products.findIndex(p=>String(p.id)===String(row.id));return index>=0?aoPublishProductBroadcast(products[index]):Promise.resolve()}))}catch(err){console.warn('[Brands] Broadcast refresh deferred:',err?.message||err)}
+ try{await Promise.all(rows.map(row=>{const index=products.findIndex(p=>String(p.id)===String(row.id));return index>=0?aoPublishProductBroadcast(products[index]):Promise.resolve()}))}catch(err){}
  return rows.length;
 }
 function aoReadBrandFileAsDataUrl(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(new Error('Could not read the selected logo'));reader.readAsDataURL(file)})}
@@ -3394,9 +3394,9 @@ function aoSubscribeStoreRealtime(){
    aoQueueLiveHydrate();
   })
   .on('postgres_changes',{event:'*',schema:'public',table:'ao_orders'},()=>aoQueueLiveHydrate())
-  .on('postgres_changes',{event:'*',schema:'public',table:'ao_seller_applications'},payload=>{console.info('Seller application realtime event:',payload.eventType);aoLoadRole();aoQueueLiveHydrate()})
+  .on('postgres_changes',{event:'*',schema:'public',table:'ao_seller_applications'},payload=>{aoLoadRole();aoQueueLiveHydrate()})
   .on('postgres_changes',{event:'*',schema:'public',table:'ao_user_roles'},async()=>{try{await aoLoadRole()}catch(_){}aoQueueLiveHydrate()})
-  .subscribe(status=>{if(status==='SUBSCRIBED'){if(aoStoreRealtimeRetryTimer){clearTimeout(aoStoreRealtimeRetryTimer);aoStoreRealtimeRetryTimer=null}aoStoreRealtimeRetryDelay=2500;console.info('Ajay Outfits live data connected')}else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)){console.warn('Ajay Outfits live data connection:',status,'— retry scheduled');if(!aoStoreRealtimeRetryTimer){const wait=aoStoreRealtimeRetryDelay;aoStoreRealtimeRetryDelay=Math.min(aoStoreRealtimeRetryDelay*2,30000);aoStoreRealtimeRetryTimer=setTimeout(()=>{aoStoreRealtimeRetryTimer=null;aoSubscribeStoreRealtime()},wait)}}});
+  .subscribe(status=>{if(status==='SUBSCRIBED'){if(aoStoreRealtimeRetryTimer){clearTimeout(aoStoreRealtimeRetryTimer);aoStoreRealtimeRetryTimer=null}aoStoreRealtimeRetryDelay=2500;}else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)){if(!aoStoreRealtimeRetryTimer){const wait=aoStoreRealtimeRetryDelay;aoStoreRealtimeRetryDelay=Math.min(aoStoreRealtimeRetryDelay*2,30000);aoStoreRealtimeRetryTimer=setTimeout(()=>{aoStoreRealtimeRetryTimer=null;aoSubscribeStoreRealtime()},wait)}}});
 }
 function aoQueueLiveHydrate(){
  if(document.hidden)return;
@@ -4091,7 +4091,7 @@ $('#sellerDashListing').addEventListener('click',async e=>{
   // Publish the database-confirmed product to every open session on the shared channel.
   const broadcasted=await aoPublishProductBroadcast(canonical);
   renderSellerDashboard();renderProducts();updateCounts();renderSearchSuggestions();aoRefreshOpenProductStock(canonical);
-  if(!broadcasted){console.warn('[Products] Stock is saved in Supabase, but the broadcast channel is not confirmed. Realtime database events remain enabled.');aoQueueLiveHydrate();}
+  if(!broadcasted){aoQueueLiveHydrate();}
   toast(broadcasted?'Stock updated successfully and synced live':'Stock saved to database. Live channel is reconnecting.');
  }catch(err){
   console.error('[Products] Stock update failed:',err);
@@ -4696,7 +4696,7 @@ html:not([data-theme]) .toast,html[data-theme="light"] .toast{background:#17191d
      .on('broadcast',{event:'homepage-images-updated'},message=>applyIncomingHomepageImages(message?.payload))
      .subscribe(status=>{
       if(status==='SUBSCRIBED'){if(aoHomepageImagesRetryTimer){clearTimeout(aoHomepageImagesRetryTimer);aoHomepageImagesRetryTimer=null}aoHomepageImagesRetryDelay=3000;aoHomepageImagesChannel=channel;finish(channel)}
-      else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)){console.warn('[Homepage images] Realtime channel status:',status,'— retry scheduled');if(aoHomepageImagesChannel===channel)aoHomepageImagesChannel=null;/* Do not call removeChannel from inside this channel's own status callback: Supabase emits CLOSED synchronously and re-enters this callback recursively. The failed channel is already being closed by Supabase. */finish(null);if(!aoHomepageImagesRetryTimer){const wait=aoHomepageImagesRetryDelay;aoHomepageImagesRetryDelay=Math.min(aoHomepageImagesRetryDelay*2,30000);aoHomepageImagesRetryTimer=setTimeout(()=>{aoHomepageImagesRetryTimer=null;ensureHomepageImagesChannel()},wait)}}
+      else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)){if(aoHomepageImagesChannel===channel)aoHomepageImagesChannel=null;/* Do not call removeChannel from inside this channel's own status callback: Supabase emits CLOSED synchronously and re-enters this callback recursively. The failed channel is already being closed by Supabase. */finish(null);if(!aoHomepageImagesRetryTimer){const wait=aoHomepageImagesRetryDelay;aoHomepageImagesRetryDelay=Math.min(aoHomepageImagesRetryDelay*2,30000);aoHomepageImagesRetryTimer=setTimeout(()=>{aoHomepageImagesRetryTimer=null;ensureHomepageImagesChannel()},wait)}}
      });
     aoHomepageImagesChannel=channel;
     setTimeout(()=>{if(!settled){finish(null);if(aoHomepageImagesChannel===channel)aoHomepageImagesChannel=null;try{db.removeChannel(channel)}catch(_){}if(!aoHomepageImagesRetryTimer){const wait=aoHomepageImagesRetryDelay;aoHomepageImagesRetryDelay=Math.min(aoHomepageImagesRetryDelay*2,30000);aoHomepageImagesRetryTimer=setTimeout(()=>{aoHomepageImagesRetryTimer=null;ensureHomepageImagesChannel()},wait)}}},9000);
@@ -4741,9 +4741,9 @@ html:not([data-theme]) .toast,html[data-theme="light"] .toast{background:#17191d
   // receives the same committed image set. Broadcast is supplemental to persistence.
   try{
    const channel=await ensureHomepageImagesChannel();
-   if(channel){const status=await channel.send({type:'broadcast',event:'homepage-images-updated',payload:{images,updated_at:payload.updated_at}});if(status!=='ok')console.warn('[Homepage images] Broadcast was not acknowledged:',status)}
-   else console.warn('[Homepage images] Saved to database, but realtime broadcast is not connected.');
-  }catch(broadcastError){console.warn('[Homepage images] Saved to database, but realtime broadcast failed:',broadcastError?.message||broadcastError)}
+    if(channel){const status=await channel.send({type:'broadcast',event:'homepage-images-updated',payload:{images,updated_at:payload.updated_at}});if(status!=='ok'){} }
+   else ;
+  }catch(broadcastError){}
   return true;
  }
  async function uploadBlob(blob,id){const db=window.ajaySupabase;if(!db)throw new Error('Cloud connection is not ready. Please sign in again and retry.');const {data:{user},error:userError}=await db.auth.getUser();if(userError||!user?.id)throw new Error('Your signed-in user could not be verified. Please sign in again.');const bucket=db.storage.from('ao-product-images');const path=`${user.id}/homepage/${id}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.jpg`;const {error}=await bucket.upload(path,blob,{contentType:'image/jpeg',upsert:false,cacheControl:'31536000'});if(error)throw new Error('Image upload failed: '+error.message+'. Check the ao-product-images Storage bucket policies and your account role.');const result=bucket.getPublicUrl(path);const publicUrl=result?.data?.publicUrl;if(!publicUrl)throw new Error('Image uploaded, but Supabase did not return a public image URL. Check the bucket public-access setting.');return publicUrl}
@@ -5287,7 +5287,7 @@ function subscribeRealtime(){
  .on('postgres_changes',{event:'*',schema:'public',table:'ao_orders'},payload=>{
    if(payload.eventType==='DELETE'){const id=String(payload.old?.id||'');orders=allOrders().filter(o=>String(o.id)!==id);renderCustomerOrders();renderStaffOrders();return;}
    upsertRealtimeOrder(payload.new);
- }).subscribe((status)=>{if(status==='SUBSCRIBED')console.info('AJAY OUTFITS order realtime connected');});
+ }).subscribe((status)=>{});
 }
 async function verifyReceiptFromUrl(){
  const id=new URLSearchParams(window.location.search).get('ao_verify');if(!id)return;
@@ -6713,14 +6713,14 @@ html[data-theme="dark"] #aoCustomerNotificationsModal .ao-notify-item{background
      sync();
     }
    }
-  }catch(err){console.warn('Customer seller-decision fallback check failed:',err)}
+  }catch(err){}
   finally{customerDecisionPollBusy=false}
  }
  async function connectDecisionRealtime(){const db=window.ajaySupabase,u=current();if(!db||!db.channel||!u?.id||admin())return;const who=String(u.id);if(customerRealtimeUser===who&&customerDecisionChannel)return;customerRealtimeUser=who;try{if(customerDecisionChannel)await db.removeChannel(customerDecisionChannel)}catch(_){}try{customerDecisionChannel=db.channel('ao-customer-seller-decision-'+who)
    .on('postgres_changes',{event:'*',schema:'public',table:'ao_seller_applications'},async()=>{customerDecisionFingerprint='';await refreshCustomerDecisionFromServer();try{await window.aoLoadRole?.()}catch(_){}sync()})
    .on('postgres_changes',{event:'*',schema:'public',table:'ao_user_roles',filter:'user_id=eq.'+who},async()=>{try{await window.aoLoadRole?.()}catch(_){}sync()})
-   .subscribe(st=>{if(st==='SUBSCRIBED'){console.info('Customer seller-decision realtime connected');refreshCustomerDecisionFromServer()}else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(st)){console.warn('Customer seller-decision realtime:',st);customerDecisionChannel=null}});
-  }catch(err){customerDecisionChannel=null;console.warn('Customer seller-decision realtime could not start:',err)} }
+   .subscribe(st=>{if(st==='SUBSCRIBED'){refreshCustomerDecisionFromServer()}else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(st)){customerDecisionChannel=null}});
+  }catch(err){customerDecisionChannel=null;} }
  function open(){const m=ensureModal(),list=items();renderList(m,list);const badge=$('#aoCustomerTopCount');if(badge){badge.textContent=list.length>99?'99+':String(list.length);badge.hidden=!list.length}m.classList.add('show')}
  document.addEventListener('click',e=>{if(e.target.closest('#aoMyOrdersButton,#aoDashboardOrders,#aoTopOrders'))setTimeout(sync,180)});
  const oldHydrate=window.hydrateAjayDataFromSupabase;if(typeof oldHydrate==='function'&&!oldHydrate.__aoCustomerBellWrapped){const wrapped=async function(...args){const r=await oldHydrate.apply(this,args);setTimeout(sync,0);return r};wrapped.__aoCustomerBellWrapped=true;window.hydrateAjayDataFromSupabase=wrapped}
@@ -7116,7 +7116,7 @@ html[data-theme="dark"] #aoCustomerNotificationsModal .ao-notify-item{background
   finally{busy=false}
  }
  const client=db();
- if(client?.channel){try{client.channel('ao-v53-approved-role-sync').on('postgres_changes',{event:'*',schema:'public',table:'ao_seller_applications'},()=>syncApprovedRole()).on('postgres_changes',{event:'*',schema:'public',table:'ao_user_roles'},payload=>{const row=payload?.new||payload?.record||{},u=currentUser();if(u?.id&&String(row.user_id||'')===String(u.id))syncApprovedRole()}).subscribe()}catch(e){console.warn('[Seller approval] Realtime role sync unavailable:',e)}}
+ if(client?.channel){try{client.channel('ao-v53-approved-role-sync').on('postgres_changes',{event:'*',schema:'public',table:'ao_seller_applications'},()=>syncApprovedRole()).on('postgres_changes',{event:'*',schema:'public',table:'ao_user_roles'},payload=>{const row=payload?.new||payload?.record||{},u=currentUser();if(u?.id&&String(row.user_id||'')===String(u.id))syncApprovedRole()}).subscribe()}catch(e){}}
  syncApprovedRole();
  const timer=setInterval(()=>{if(!document.hidden)syncApprovedRole()},15000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncApprovedRole()});
@@ -7507,7 +7507,7 @@ html[data-theme="dark"] #aoCustomerNotificationsModal .ao-notify-item{background
  }
  installAdminReviewPanel();if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',installAdminReviewPanel,{once:true});
 
- const realtimeClient=db();if(realtimeClient?.channel){try{realtimeClient.channel('ao-v91-product-reviews-live').on('postgres_changes',{event:'*',schema:'public',table:'ao_product_reviews'},()=>{window.aoRefreshProductReviews?.();refreshAdminReviews()}).subscribe()}catch(e){console.warn('[Product reviews] Realtime subscription unavailable:',e?.message||e)}}
+ const realtimeClient=db();if(realtimeClient?.channel){try{realtimeClient.channel('ao-v91-product-reviews-live').on('postgres_changes',{event:'*',schema:'public',table:'ao_product_reviews'},()=>{window.aoRefreshProductReviews?.();refreshAdminReviews()}).subscribe()}catch(e){}}
 })();
 </script>
 
@@ -9432,8 +9432,8 @@ html[data-theme="dark"] body footer.footer .footer-brand-block > a.logo.logo-bra
  function closeSellerWorkspace(){const page=$('#aoStandaloneDashboard'),title=String($('#aoStandaloneTitle')?.textContent||'').toLowerCase();const standaloneSeller=!!(page?.classList.contains('show')&&title.includes('seller'));const sellerModal=$('#sellerDashboardModal');const modalOpen=!!sellerModal?.classList.contains('show');if(standaloneSeller){const back=$('#aoStandaloneBack');if(back)back.click();page?.classList.remove('show');document.body.classList.remove('ao-dashboard-page-mode');}if(modalOpen)sellerModal.classList.remove('show');if(standaloneSeller||modalOpen){if(sellerModal){sellerModal.classList.remove('show');sellerModal.setAttribute('aria-hidden','true')}setTimeout(showAccessNotice,80);}}
  function revoke(){customerRole();closeSellerWorkspace();}
  function handleApp(app){const u=user();if(!u?.id||!app||String(app.user_id||'')!==String(u.id)||!isDisapproved(app))return false;revoke();return true;}
- async function verify(){if(busy)return;const u=user(),db=window.ajaySupabase;if(!u?.id||window.aoIsAdmin?.()||!db)return;busy=true;try{const {data,error}=await db.from('ao_seller_applications').select('data,updated_at').eq('data->>user_id',String(u.id)).order('updated_at',{ascending:false}).limit(1);if(error)throw error;const row=Array.isArray(data)?data[0]:null;const app=row?.data||null;if(app&&isDisapproved(app)){handleApp(app);return;}}catch(e){console.warn('[Seller access] Realtime verification pending:',e?.message||e)}finally{busy=false}}
- const db=window.ajaySupabase;if(db){try{db.channel('ao-v51-immediate-seller-revocation').on('postgres_changes',{event:'*',schema:'public',table:'ao_seller_applications'},payload=>{const row=payload?.new||payload?.record||null;const app=row?.data||row;if(app&&handleApp(app))return;verify()}).on('postgres_changes',{event:'*',schema:'public',table:'ao_user_roles'},payload=>{const row=payload?.new||payload?.record||{};const u=user();if(u?.id&&String(row.user_id||'')===String(u.id)&&String(row.role||'').toLowerCase()!=='seller'){verify()}}).subscribe(status=>{if(status==='SUBSCRIBED')verify()})}catch(e){console.warn('[Seller access] Realtime subscription unavailable:',e)}}
+ async function verify(){if(busy)return;const u=user(),db=window.ajaySupabase;if(!u?.id||window.aoIsAdmin?.()||!db)return;busy=true;try{const {data,error}=await db.from('ao_seller_applications').select('data,updated_at').eq('data->>user_id',String(u.id)).order('updated_at',{ascending:false}).limit(1);if(error)throw error;const row=Array.isArray(data)?data[0]:null;const app=row?.data||null;if(app&&isDisapproved(app)){handleApp(app);return;}}catch(e){}finally{busy=false}}
+ const db=window.ajaySupabase;if(db){try{db.channel('ao-v51-immediate-seller-revocation').on('postgres_changes',{event:'*',schema:'public',table:'ao_seller_applications'},payload=>{const row=payload?.new||payload?.record||null;const app=row?.data||row;if(app&&handleApp(app))return;verify()}).on('postgres_changes',{event:'*',schema:'public',table:'ao_user_roles'},payload=>{const row=payload?.new||payload?.record||{};const u=user();if(u?.id&&String(row.user_id||'')===String(u.id)&&String(row.role||'').toLowerCase()!=='seller'){verify()}}).subscribe(status=>{if(status==='SUBSCRIBED')verify()})}catch(e){}}
  let cycles=0;const timer=setInterval(()=>{if(document.hidden)return;const u=user();if(!u?.id||window.aoIsAdmin?.())return;verify();if(++cycles>=240)clearInterval(timer)},15000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)verify()});window.addEventListener('focus',verify);window.addEventListener('ao:auth-change',()=>setTimeout(verify,300));
  setTimeout(verify,400);
@@ -9528,7 +9528,7 @@ html[data-theme="dark"] body footer.footer .footer-brand-block > a.logo.logo-bra
  }
  function ensureRealtime(){
   const client=db();if(!client?.channel||!isSeller()||channel)return;
-  try{channel=client.channel('ao-v92-seller-review-notices').on('postgres_changes',{event:'*',schema:'public',table:'ao_seller_review_notifications',filter:`seller_user_id=eq.${userId()}`},()=>syncNotifications()).on('postgres_changes',{event:'UPDATE',schema:'public',table:'ao_product_reviews'},()=>{if($('#sellerDashboardModal')?.classList.contains('show'))loadInbox()}).subscribe(status=>{if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){try{client.removeChannel(channel)}catch(_){}channel=null;}})}catch(e){channel=null;console.warn('[Seller reviews] Realtime subscription unavailable:',e?.message||e)}
+  try{channel=client.channel('ao-v92-seller-review-notices').on('postgres_changes',{event:'*',schema:'public',table:'ao_seller_review_notifications',filter:`seller_user_id=eq.${userId()}`},()=>syncNotifications()).on('postgres_changes',{event:'UPDATE',schema:'public',table:'ao_product_reviews'},()=>{if($('#sellerDashboardModal')?.classList.contains('show'))loadInbox()}).subscribe(status=>{if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){try{client.removeChannel(channel)}catch(_){}channel=null;}})}catch(e){channel=null;}
  }
  document.addEventListener('click',e=>{if(e.target.closest('#sellerDashboardLink'))setTimeout(()=>{ensureInbox();loadInbox()},250)});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){ensureRealtime();syncNotifications()}});window.addEventListener('focus',()=>{ensureRealtime();syncNotifications()});
@@ -9549,7 +9549,7 @@ html[data-theme="dark"] body footer.footer .footer-brand-block > a.logo.logo-bra
    const row=payload?.new;if(!row||String(row.product_id)!==String(productId)||row.status!=='approved')return;
    const user=await currentUser(c);if(!user||String(row.user_id)!==String(user.id))return;
    window.aoRefreshProductReviews?.();
-  }).subscribe(status=>{if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){try{c.removeChannel(channel)}catch(_){}channel=null;}})}catch(e){channel=null;console.warn('[Customer reviews] Approval realtime subscription deferred:',e?.message||e)}
+  }).subscribe(status=>{if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){try{c.removeChannel(channel)}catch(_){}channel=null;}})}catch(e){channel=null;}
  }
  const start=()=>{bind();};document.addEventListener('DOMContentLoaded',start,{once:true});window.addEventListener('focus',start);document.addEventListener('visibilitychange',()=>{if(!document.hidden)start()});setInterval(start,15000);
 })();
@@ -9570,7 +9570,7 @@ html[data-theme="dark"] body footer.footer .footer-brand-block > a.logo.logo-bra
  function moderationVisible(){const section=$('#aoAdminProductReviews'),modal=$('#adminModal');if(!section||!modal?.classList.contains('show'))return false;const r=section.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;}
  function addReviewNotice(row){if(!row?.id)return;const d=read(),noticeKey=`admin-review:${row.id}`,notices=Array.isArray(d.notices)?d.notices:[],seen=new Set(d.seen||[]),autoRead=moderationVisible()||seen.has(noticeKey);if(autoRead){seen.add(noticeKey);d.notices=notices.filter(n=>n.key!==noticeKey)}else if(!notices.some(n=>n.key===noticeKey)){notices.unshift({key:noticeKey,kind:'review',target:'product-review',reviewId:String(row.id),productId:String(row.product_id||''),title:'New customer review',detail:`A customer submitted a review for product ${row.product_id||''}.`,time:Date.parse(row.created_at||'')||Date.now()});d.notices=notices.slice(0,160)}d.seen=[...seen].slice(-400);save(d);try{window.aoRefreshSellerNotifications?.()}catch(_){}}
  async function catchUp(){if(busy||!admin()||!uid()||!client())return;busy=true;try{const c=client(),stored=localStorage.getItem(cursorKey());if(!stored){localStorage.setItem(cursorKey(),new Date().toISOString());return;}const {data,error}=await c.from('ao_product_reviews').select('id,product_id,created_at').gt('created_at',stored).order('created_at',{ascending:true}).limit(100);if(error)throw error;const rows=data||[];for(const row of rows)addReviewNotice(row);if(rows.length){const newest=rows.reduce((v,r)=>String(r.created_at)>v?String(r.created_at):v,stored);localStorage.setItem(cursorKey(),newest);}}catch(e){console.warn('[Admin reviews] Notification sync deferred:',e?.message||e)}finally{busy=false}}
- function bind(){const c=client(),who=uid();if(!admin()||!who||!c?.channel)return;if(channel&&bootedFor===who)return;if(channel){try{c.removeChannel(channel)}catch(_){}channel=null;}bootedFor=who;try{channel=c.channel('ao-v93-admin-review-notices').on('postgres_changes',{event:'INSERT',schema:'public',table:'ao_product_reviews'},payload=>{if(payload?.new)addReviewNotice(payload.new)}).subscribe(status=>{if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){try{c.removeChannel(channel)}catch(_){}channel=null;bootedFor='';}});}catch(e){channel=null;bootedFor='';console.warn('[Admin reviews] Realtime notification subscription unavailable:',e?.message||e)}}
+ function bind(){const c=client(),who=uid();if(!admin()||!who||!c?.channel)return;if(channel&&bootedFor===who)return;if(channel){try{c.removeChannel(channel)}catch(_){}channel=null;}bootedFor=who;try{channel=c.channel('ao-v93-admin-review-notices').on('postgres_changes',{event:'INSERT',schema:'public',table:'ao_product_reviews'},payload=>{if(payload?.new)addReviewNotice(payload.new)}).subscribe(status=>{if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){try{c.removeChannel(channel)}catch(_){}channel=null;bootedFor='';}});}catch(e){channel=null;bootedFor='';}}
  function start(){if(!admin()){if(channel){try{client()?.removeChannel(channel)}catch(_){}channel=null;}bootedFor='';return;}bind();catchUp();}
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)start()});window.addEventListener('focus',start);document.addEventListener('DOMContentLoaded',start,{once:true});setInterval(()=>{if(!document.hidden)start()},30000);start();
 })();
