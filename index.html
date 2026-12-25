@@ -2475,9 +2475,13 @@ const AO_HTTP_ONLY_REFRESH_SENTINEL = 'ao-server-managed-session';
     removeEventListener(type,listener){this._listeners.get(type)?.delete(listener)}
     dispatchEvent(event){const type=event?.type;if(!type)return true;const handler=this['on'+type];try{if(typeof handler==='function')handler.call(this,event)}catch(_){}for(const listener of this._listeners.get(type)||[]){try{typeof listener==='function'?listener.call(this,event):listener.handleEvent?.(event)}catch(_){}}return true}
     async _connect(){
+      // A signed-out browser must not request or open another Realtime ticket.
+      if(this._closed||window.__aoSignedOutLatch||window.__aoLogoutPending)return;
       try{
         const response=await nativeFetch('/api/realtime-ticket',{method:'GET',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
+        if(this._closed||window.__aoSignedOutLatch||window.__aoLogoutPending)return;
         const data=await response.json().catch(()=>({}));
+        if(this._closed||window.__aoSignedOutLatch||window.__aoLogoutPending)return;
         if(!response.ok||!data.ticket)throw new Error('Realtime authentication is unavailable.');
         const relay=String(window.AJAY_SUPABASE_CONFIG?.realtimeRelayUrl||'');
         if(!/^wss:\/\//i.test(relay)||relay.includes('REPLACE-WITH'))throw new Error('Realtime relay URL has not been configured.');
@@ -2493,7 +2497,7 @@ const AO_HTTP_ONLY_REFRESH_SENTINEL = 'ao-server-managed-session';
       }catch(error){this.readyState=3;this.dispatchEvent(new Event('error'));this.dispatchEvent(new CloseEvent('close',{code:1006,reason:String(error?.message||'Realtime connection failed').slice(0,120)}))}
     }
     send(data){if(this._closed)throw new Error('WebSocket is closed.');if(this.readyState===1&&this._socket)this._socket.send(data);else if(this.readyState===0)this._queue.push(data);else throw new Error('WebSocket is not open.')}
-    close(code,reason){this._closed=true;this.readyState=2;this._queue=[];if(this._socket)this._socket.close(code,reason);else{this.readyState=3;this.dispatchEvent(new CloseEvent('close',{code:code||1000,reason:reason||'closed',wasClean:true}))}}
+    close(code,reason){this._closed=true;this.readyState=2;this._queue=[];if(this._socket){if(this._socket.readyState===NativeWebSocket.CONNECTING){this._socket.addEventListener('open',()=>{try{this._socket?.close(code||1000,reason||'closed')}catch(_){}},{once:true});this._socket.addEventListener('error',()=>{this.readyState=3},{once:true});}else{try{this._socket.close(code,reason)}catch(_){}}}else{this.readyState=3;this.dispatchEvent(new CloseEvent('close',{code:code||1000,reason:reason||'closed',wasClean:true}))}}
     get bufferedAmount(){return this._socket?.bufferedAmount||this._bufferedAmount||0}
   }
   window.__aoRealtimeTransport=AjayRealtimeTransport;
@@ -3360,9 +3364,9 @@ async function aoRefreshPrivateCloudData(){
  const db=window.ajaySupabase;if(!db)return;
  aoPrivateRefreshPromise=(async()=>{
   const withTimeout=(promise,ms,label)=>{let timer;return Promise.race([promise,new Promise(resolve=>{timer=setTimeout(()=>resolve({data:null,error:{message:label+' timed out'}}),ms)})]).finally(()=>clearTimeout(timer));};
-  const sessionResult=await withTimeout(db.auth.getSession(),7000,'Session lookup').catch(error=>({error}));
+  const sessionResult=await withTimeout(db.auth.getSession(),12000,'Session lookup').catch(error=>({error}));
   const user=sessionResult?.data?.session?.user;if(!user)return;
-  const read=async(makeRequest)=>{let last=null;for(let attempt=0;attempt<2;attempt++){try{const result=await withTimeout(makeRequest(),9000,'Supabase read');if(!result?.error)return result;last=result.error;const msg=String(last.message||last);if(!(Number(last?.status)>=500||Number(last?.status)===429||/\b5\d\d\b|\b429\b|gateway|server error|timeout|network|temporar/i.test(msg)))return result;}catch(error){last=error;}if(attempt===0)await new Promise(resolve=>setTimeout(resolve,450));}return {data:null,error:last||new Error('Supabase read failed')};};
+  const read=async(makeRequest)=>{let last=null;for(let attempt=0;attempt<2;attempt++){try{const result=await withTimeout(makeRequest(),20000,'Supabase read');if(!result?.error)return result;last=result.error;const msg=String(last.message||last);if(!(Number(last?.status)>=500||Number(last?.status)===429||/\b5\d\d\b|\b429\b|gateway|server error|timeout|network|temporar/i.test(msg)))return result;}catch(error){last=error;}if(attempt===0)await new Promise(resolve=>setTimeout(resolve,450));}return {data:null,error:last||new Error('Supabase read failed')};};
   const [or,sr]=await Promise.all([read(()=>db.from('ao_orders').select('id,data')),read(()=>db.from('ao_seller_applications').select('id,data'))]);
   if(or?.error){aoOrdersCloudReadable=false;console.warn('[Orders] Live refresh failed; current order view retained:',or.error.message);}
   else{aoOrdersCloudReadable=true;orders=(or.data||[]).map(row=>row?.data).filter(Boolean);window.__aoInitialOrderHydrationComplete=true;write('orders',orders);aoLastSyncedOrders=new Map(orders.filter(order=>order&&order.id!=null).map(order=>[String(order.id),aoRecordFingerprint(order)]));}
@@ -7309,7 +7313,7 @@ html[data-theme="dark"] #aoCustomerNotificationsModal .ao-notify-item{background
  const updateSaveLabel=()=>{saveButton.textContent=currentDraftId?'Save changes':'Save draft';};
  const db=()=>window.ajaySupabase;
  const fields=()=>({name:$id('aoPromotionName').value.trim(),subject:$id('aoPromotionSubject').value.trim(),headline:$id('aoPromotionHeadline').value.trim(),buttonText:$id('aoPromotionButton').value.trim()||'Shop now',message:$id('aoPromotionMessage').value.trim(),url:$id('aoPromotionUrl').value.trim(),imageUrl:$id('aoPromotionImageUrl').value.trim()});
- const adminReady=()=>typeof aoHasAdminRole!=='function'||aoHasAdminRole();
+ const adminReady=()=>typeof aoHasAdminRole==='function'&&aoHasAdminRole()===true;
  const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const setImagePreview=url=>{const box=$id('aoPromotionImagePreview');if(!url){box.hidden=true;box.innerHTML='';return;}box.innerHTML=`<img src="${escape(url)}" alt="Promotion image preview"><button type="button" class="chip" id="aoPromotionRemoveImage">Remove image</button>`;box.hidden=false;};
  const uploadSelectedImage=async()=>{
@@ -7344,9 +7348,17 @@ html[data-theme="dark"] #aoCustomerNotificationsModal .ao-notify-item{background
   if(!items?.length){host.innerHTML='<p class="ao-promotion-empty">No saved promotions yet. Save a draft to keep it here.</p>';return;}
   host.innerHTML=items.map(item=>`<article class="ao-promotion-draft" data-draft-id="${escape(item.id)}"><div class="ao-promotion-draft-copy"><b>${escape(item.name||'Untitled promotion')}</b><small>${escape(item.subject||'No subject')} · Updated ${item.updated_at?new Date(item.updated_at).toLocaleDateString():''}</small></div><div class="ao-promotion-draft-actions"><button type="button" class="chip" data-load-promotion="${escape(item.id)}">Edit</button><button type="button" class="chip" data-delete-promotion="${escape(item.id)}" aria-label="Delete ${escape(item.name||'promotion')}">Delete</button></div></article>`).join('');
  };
+ let roleWaitTimer=0,roleWaitAttempts=0;
  const refreshDrafts=async()=>{
-  const host=$id('aoPromotionDraftList');host.innerHTML='<p class="ao-promotion-empty">Loading saved promotions…</p>';
-  try{const data=await invokeDraft('list');renderDrafts(data.drafts||[]);}catch(err){host.innerHTML=`<p class="ao-promotion-empty is-error">${escape(err.message)}</p>`;}
+  const host=$id('aoPromotionDraftList');
+  if(window.__aoSignedOutLatch||window.__aoLogoutPending){host.innerHTML='';return;}
+  // Role hydration is asynchronous. Wait silently until it completes; customers
+  // and sellers never call the admin-only drafts function or see its 403.
+  if(!window.__AO_ROLE_READY__){host.innerHTML='';if(!roleWaitTimer&&roleWaitAttempts<30){roleWaitAttempts++;roleWaitTimer=setTimeout(()=>{roleWaitTimer=0;refreshDrafts()},500);}return;}
+  if(roleWaitTimer){clearTimeout(roleWaitTimer);roleWaitTimer=0;}
+  if(!adminReady()){host.innerHTML='';return;}
+  host.innerHTML='<p class="ao-promotion-empty">Loading saved promotions…</p>';
+  try{const data=await invokeDraft('list');renderDrafts(data.drafts||[]);}catch(err){host.innerHTML='';}
  };
  const fillDraft=draft=>{
   currentDraftId=draft.id||null;
