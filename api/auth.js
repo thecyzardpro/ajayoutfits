@@ -1,20 +1,6 @@
 const crypto = require('crypto');
-
-const COOKIE = '__Host-ao_refresh';
+const { SESSION_COOKIE: COOKIE, LEGACY_REFRESH_COOKIE, parseCookies, sessionCookie, clearSessionCookie, clearLegacyCookie, supabaseRequest, createSession, getFreshSession, deleteSession, publicSession } = require('./_server-auth');
 const PKCE_COOKIE = '__Host-ao_pkce';
-const COOKIE_AGE = 60 * 60 * 24 * 30;
-const SENTINEL = 'ao-http-only-refresh-managed';
-function parseCookies(header = '') {
-  const out = {};
-  for (const part of String(header).split(';')) {
-    const i = part.indexOf('=');
-    if (i < 0) continue;
-    const k = part.slice(0, i).trim();
-    const v = part.slice(i + 1).trim();
-    if (k) { try { out[k] = decodeURIComponent(v); } catch (_) { out[k] = v; } }
-  }
-  return out;
-}
 function cookie(name, value, maxAge, sameSite = 'Lax') {
   return `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=${sameSite}`;
 }
@@ -71,40 +57,12 @@ function config() {
   if (!url || !key) throw new Error('Server configuration is missing SUPABASE_URL or SUPABASE_ANON_KEY.');
   return { url, key };
 }
-async function supabase(path, method = 'GET', body, accessToken) {
-  const { url, key } = config();
-  const headers = { apikey: key, Authorization: `Bearer ${accessToken || key}`, Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const response = await fetch(`${url}/auth/v1/${path}`, {
-    method, headers, body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const raw = await response.text();
-  let data = {};
-  try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { message: raw.slice(0, 500) }; }
-  if (!response.ok) {
-    const error = new Error(data.msg || data.message || data.error_description || data.error || `Authentication request failed (${response.status}).`);
-    error.status = response.status;
-    error.code = data.code || data.error_code || '';
-    throw error;
-  }
-  return data;
+async function persistSession(res, data) {
+  const stored = await createSession(data);
+  appendCookies(res, [sessionCookie(stored.id), clearLegacyCookie()]);
+  return publicSession(stored.record);
 }
-function safeSession(data) {
-  if (!data || !data.access_token || !data.user) return null;
-  const expiresIn = Math.max(0, Number(data.expires_in) || 0);
-  const expiresAt = Number(data.expires_at) || (Math.floor(Date.now() / 1000) + expiresIn);
-  return {
-    access_token: data.access_token,
-    token_type: data.token_type || 'bearer',
-    expires_in: expiresIn,
-    expires_at: expiresAt,
-    user: data.user,
-    refresh_token: SENTINEL,
-  };
-}
-function setRefreshCookie(res, token) {
-  appendCookies(res, [cookie(COOKIE, token, COOKIE_AGE, 'Lax')]);
-}
+function clearAllSessionCookies(res) { appendCookies(res, [clearSessionCookie(), clearLegacyCookie(), clearCookie(PKCE_COOKIE, 'Lax')]); }
 
 // Production always uses the canonical public site. Preview deployments use
 // the exact HTTPS Vercel host serving this request, so OAuth returns to the
@@ -244,9 +202,10 @@ module.exports = async function handler(req, res) {
         return redirect(res, `${siteOrigin(req)}/?ao_auth_error=oauth`, [clearCookie(PKCE_COOKIE)]);
       }
       try {
-        const session = await supabase('token?grant_type=pkce', 'POST', { auth_code: code, code_verifier: verifier });
+        const session = await supabaseRequest('token?grant_type=pkce', 'POST', { auth_code: code, code_verifier: verifier });
         if (!session.refresh_token) throw new Error('OAuth did not return a refresh token.');
-        return redirect(res, `${siteOrigin(req)}/?ao_auth=1`, [cookie(COOKIE, session.refresh_token, COOKIE_AGE, 'Lax'), clearCookie(PKCE_COOKIE, 'Lax')]);
+        const stored = await createSession(session);
+        return redirect(res, `${siteOrigin(req)}/?ao_auth=1`, [sessionCookie(stored.id), clearLegacyCookie(), clearCookie(PKCE_COOKIE, 'Lax')]);
       } catch (_) { return redirect(res, `${siteOrigin(req)}/?ao_auth_error=oauth`, [clearCookie(PKCE_COOKIE, 'Lax')]); }
     }
     if (action === 'verify') {
@@ -269,11 +228,12 @@ module.exports = async function handler(req, res) {
       const limit = await rateLimit(req, 'verify', tokenHash);
       if (!limit.allowed) { res.setHeader('Retry-After', String(limit.retryAfter)); return json(res, 429, { error: 'Too many verification attempts. Please wait and try again.' }); }
       let verified;
-      try { verified = await supabase('verify', 'POST', { token_hash: tokenHash, type: type === 'email' ? 'signup' : type }); }
+      try { verified = await supabaseRequest('verify', 'POST', { token_hash: tokenHash, type: type === 'email' ? 'signup' : type }); }
       catch (_) { return redirect(res, `${siteOrigin(req)}/?ao_auth_error=verify`); }
       if (type === 'recovery') {
         if (!verified.refresh_token) throw new Error('Recovery verification did not return a session.');
-        return redirect(res, `${siteOrigin(req)}/?ao_recovery=1`, [cookie(COOKIE, verified.refresh_token, COOKIE_AGE)]);
+        const stored = await createSession(verified);
+        return redirect(res, `${siteOrigin(req)}/?ao_recovery=1`, [sessionCookie(stored.id), clearLegacyCookie()]);
       }
       const email = encodeURIComponent(String(verified.user?.email || '').slice(0, 254));
       return redirect(res, `${siteOrigin(req)}/?ao_email_confirm=1&verified=1${email ? `&email=${email}` : ''}`);
@@ -297,18 +257,21 @@ module.exports = async function handler(req, res) {
       if (fetchSite && !['same-origin', 'same-site', 'none'].includes(fetchSite)) return json(res, 403, { error: 'Cross-site session restore blocked.' });
       const limit = await rateLimit(req, 'session');
       if (!limit.allowed) { res.setHeader('Retry-After', String(limit.retryAfter)); return json(res, 429, { error: 'Too many session requests. Please wait and try again.' }); }
-      const refreshToken = cookies[COOKIE];
-      if (!refreshToken) return json(res, 200, { session: null });
+      const sessionId = cookies[COOKIE];
+      const legacyRefresh = cookies[LEGACY_REFRESH_COOKIE];
+      if (!sessionId && !legacyRefresh) return json(res, 200, { session: null });
       try {
-        const refreshed = await supabase('token?grant_type=refresh_token', 'POST', { refresh_token: refreshToken });
-        if (!refreshed.refresh_token) throw new Error('Refresh response did not rotate the token.');
-        setRefreshCookie(res, refreshed.refresh_token);
-        return json(res, 200, { session: safeSession(refreshed) });
-      } catch (error) {
-        if ([400, 401].includes(Number(error.status))) {
-          appendCookies(res, [clearCookie(COOKIE)]);
-          return json(res, 200, { session: null, expired: true });
+        if (sessionId) appendCookies(res, [clearLegacyCookie()]);
+        let record = sessionId ? await getFreshSession(sessionId) : null;
+        if (!record && legacyRefresh) {
+          const migrated = await supabaseRequest('token?grant_type=refresh_token', 'POST', { refresh_token: legacyRefresh });
+          const stored = await createSession(migrated); record = stored.record;
+          appendCookies(res, [sessionCookie(stored.id), clearLegacyCookie()]);
         }
+        if (!record) { appendCookies(res, [clearSessionCookie(), clearLegacyCookie()]); return json(res, 200, { session: null, expired: true }); }
+        return json(res, 200, { session: publicSession(record) });
+      } catch (error) {
+        if ([400, 401].includes(Number(error.status))) { if (sessionId) { try { await deleteSession(sessionId); } catch (_) {} } appendCookies(res, [clearSessionCookie(), clearLegacyCookie()]); return json(res, 200, { session: null, expired: true }); }
         return json(res, 503, { error: 'Secure session service is temporarily unavailable. Please retry.' });
       }
     }
@@ -324,22 +287,21 @@ module.exports = async function handler(req, res) {
     const limit = await rateLimit(req, action, identity);
     if (!limit.allowed) { res.setHeader('Retry-After', String(limit.retryAfter)); return json(res, 429, { error: 'Too many requests. Please wait before trying again.' }); }
     if (action === 'password') {
-      const data = await supabase('token?grant_type=password', 'POST', { email: body.email, password: body.password });
+      const data = await supabaseRequest('token?grant_type=password', 'POST', { email: body.email, password: body.password });
       if (!data.refresh_token) throw new Error('Sign-in did not return a refresh token.');
-      setRefreshCookie(res, data.refresh_token);
-      return json(res, 200, { session: safeSession(data) });
+      return json(res, 200, { session: await persistSession(res, data) });
     }
     if (action === 'signup') {
       const callback = `${siteOrigin(req)}/api/auth?action=verify&type=signup`;
-      const data = await supabase(`signup?redirect_to=${encodeURIComponent(callback)}`, 'POST', {
+      const data = await supabaseRequest(`signup?redirect_to=${encodeURIComponent(callback)}`, 'POST', {
         email: body.email, password: body.password, data: body.data || {},
       });
-      if (data.refresh_token) setRefreshCookie(res, data.refresh_token);
-      return json(res, 200, { user: data.user || null, session: safeSession(data) });
+      const session = data.refresh_token ? await persistSession(res, data) : null;
+      return json(res, 200, { user: data.user || null, session });
     }
     if (action === 'recover') {
       const callback = `${siteOrigin(req)}/api/auth?action=verify&type=recovery`;
-      await supabase(`recover?redirect_to=${encodeURIComponent(callback)}`, 'POST', { email: body.email });
+      await supabaseRequest(`recover?redirect_to=${encodeURIComponent(callback)}`, 'POST', { email: body.email });
       return json(res, 200, { success: true });
     }
     if (action === 'recover-verify') {
@@ -348,25 +310,26 @@ module.exports = async function handler(req, res) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !/^\d{6,10}$/.test(token)) {
         return json(res, 400, { error: 'Enter the email address and the verification code from your message.' });
       }
-      const verified = await supabase('verify', 'POST', { email, token, type: 'recovery' });
+      const verified = await supabaseRequest('verify', 'POST', { email, token, type: 'recovery' });
       if (!verified.refresh_token || !verified.access_token || !verified.user) throw new Error('The recovery code could not be verified. Request a new code and try again.');
-      setRefreshCookie(res, verified.refresh_token);
-      return json(res, 200, { session: safeSession(verified) });
+      return json(res, 200, { session: await persistSession(res, verified) });
     }
     if (action === 'refresh') {
-      const refreshToken = cookies[COOKIE];
-      if (!refreshToken) return json(res, 401, { error: 'Your session has expired. Please sign in again.' });
-      const data = await supabase('token?grant_type=refresh_token', 'POST', { refresh_token: refreshToken });
-      if (!data.refresh_token) throw new Error('Refresh response did not rotate the token.');
-      setRefreshCookie(res, data.refresh_token);
-      return json(res, 200, { session: safeSession(data) });
+      const sessionId = cookies[COOKIE];
+      if (!sessionId) { appendCookies(res, [clearSessionCookie(), clearLegacyCookie()]); return json(res, 401, { error: 'Your session has expired. Please sign in again.' }); }
+      const record = await getFreshSession(sessionId);
+      if (!record) { try { await deleteSession(sessionId); } catch (_) {} appendCookies(res, [clearSessionCookie(), clearLegacyCookie()]); return json(res, 401, { error: 'Your session has expired. Please sign in again.' }); }
+      return json(res, 200, { session: publicSession(record) });
     }
     if (action === 'logout') {
-      const accessToken = String(body.access_token || '');
-      if (accessToken) {
-        try { await supabase('logout?scope=local', 'POST', undefined, accessToken); } catch (_) { /* Cookie is still cleared locally. */ }
+      const sessionId = cookies[COOKIE];
+      if (sessionId) {
+        try { const record = await getFreshSession(sessionId); if (record?.access_token) await supabaseRequest('logout?scope=local', 'POST', undefined, record.access_token); } catch (_) { /* Local session revocation still proceeds. */ }
+        try { await deleteSession(sessionId); } catch (_) {}
+      } else if (cookies[LEGACY_REFRESH_COOKIE]) {
+        try { const data = await supabaseRequest('token?grant_type=refresh_token', 'POST', { refresh_token: cookies[LEGACY_REFRESH_COOKIE] }); if (data.access_token) await supabaseRequest('logout?scope=local', 'POST', undefined, data.access_token); } catch (_) {}
       }
-      appendCookies(res, [clearCookie(COOKIE), clearCookie(PKCE_COOKIE, 'Lax')]);
+      clearAllSessionCookies(res);
       return json(res, 200, { success: true });
     }
   } catch (error) {

@@ -2415,17 +2415,89 @@ const stateStore = (() => {
     }
   };
 })();
-// Add the Supabase Project URL and anon/publishable key after creating your project.
-// Never put a service_role/secret key in this public frontend.
+// Public project metadata only. The actual Supabase anon key is server-side in Vercel/Railway env.
+// This placeholder is not an API key and is replaced by the same-origin BFF before upstream requests.
 // Delivery map uses Leaflet and public OpenStreetMap/CARTO tiles; no Google Maps API key is used.
 window.AJAY_SUPABASE_CONFIG = window.AJAY_SUPABASE_CONFIG || {
   url: 'https://dffhwmlojjosgspzwtzj.supabase.co',
-  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRmZmh3bWxvampvc2dzcHp3dHpqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMxMjEwNDksImV4cCI6MjEwODY5NzA0OX0.1xbvb65yv0QDxPLg_04wp_ayP8vGpkClf-c_ILXNzMc'
+  anonKey: 'ao-browser-proxy-public-key',
+  // Replace with the Railway service's public WSS URL before deployment.
+  realtimeRelayUrl: 'wss://REPLACE-WITH-RAILWAY-REALTIME-RELAY.up.railway.app'
 };
 window.ajaySupabase = null;
 window.__aoSignedOutLatch=!!window.__aoSignedOutLatch;
 window.__aoLoginAttemptPending=false;
-const AO_HTTP_ONLY_REFRESH_SENTINEL = 'ao-http-only-refresh-managed';
+const AO_HTTP_ONLY_REFRESH_SENTINEL = 'ao-server-managed-session';
+// All Supabase HTTP traffic is sent to the same-origin BFF. The browser never
+// receives the real anon key, access JWT, or refresh JWT.
+(function installAjaySupabaseProxyTransport(){
+  if(window.__AO_SUPABASE_PROXY_TRANSPORT__)return;
+  window.__AO_SUPABASE_PROXY_TRANSPORT__=true;
+  const nativeFetch=window.fetch.bind(window);
+  // Redact JWT-shaped strings and credential-bearing object fields from any
+  // third-party or application console diagnostics without disabling logging.
+  const jwtPattern=/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
+  const secretField=/(token|authorization|api.?key|secret|password|jwt)/i;
+  const redact=(value,seen=new WeakSet(),depth=0)=>{
+    if(typeof value==='string')return value.replace(jwtPattern,'[REDACTED TOKEN]');
+    if(value===null||typeof value!=='object')return value;
+    if(depth>5||seen.has(value))return '[Object]';seen.add(value);
+    if(value instanceof Error)return {name:value.name,message:redact(value.message,seen,depth+1),code:redact(value.code,seen,depth+1)};
+    if(Array.isArray(value))return value.slice(0,80).map(item=>redact(item,seen,depth+1));
+    const out={};for(const [key,item] of Object.entries(value).slice(0,100))out[key]=secretField.test(key)?'[REDACTED]':redact(item,seen,depth+1);return out;
+  };
+  ['log','info','warn','error','debug'].forEach(method=>{const original=console[method]?.bind(console);if(original)console[method]=(...args)=>original(...args.map(value=>redact(value)));});
+  const cfg=window.AJAY_SUPABASE_CONFIG||{};
+  const projectOrigin=(()=>{try{return new URL(cfg.url).origin}catch(_){return ''}})();
+  window.__aoSupabaseProxyFetch=async function(input,init={}){
+    let request=null,sourceUrl='';
+    try{request=input instanceof Request?input.clone():null;sourceUrl=request?request.url:String(input)}catch(_){sourceUrl=String(input)}
+    let parsed;try{parsed=new URL(sourceUrl,location.href)}catch(_){return nativeFetch(input,init)}
+    if(!projectOrigin||parsed.origin!==projectOrigin)return nativeFetch(input,init);
+    const method=String(init.method||request?.method||'GET').toUpperCase();
+    const headers=new Headers(request?.headers||undefined);
+    try{new Headers(init.headers||{}).forEach((v,k)=>headers.set(k,v))}catch(_){}
+    headers.delete('authorization');headers.delete('apikey');headers.delete('cookie');headers.delete('host');
+    let body=init.body;
+    if(body===undefined&&request&&!['GET','HEAD'].includes(method))body=await request.arrayBuffer();
+    const endpoint='/api/supabase-proxy?path='+encodeURIComponent(parsed.pathname+parsed.search);
+    return nativeFetch(endpoint,{...init,method,headers,body,credentials:'same-origin',cache:'no-store',redirect:'manual'});
+  };
+  window.__aoSupabaseAnonymousProxyFetch=async function(input,init={}){const headers=new Headers(init.headers||{});headers.set('x-ao-anonymous-request','1');return window.__aoSupabaseProxyFetch(input,{...init,headers})};
+  const NativeWebSocket=window.WebSocket;
+  class AjayRealtimeTransport{
+    static CONNECTING=0;static OPEN=1;static CLOSING=2;static CLOSED=3;
+    constructor(sourceUrl,protocols){
+      this.url=String(sourceUrl);this.protocol='';this.extensions='';this.binaryType='blob';this.CONNECTING=0;this.OPEN=1;this.CLOSING=2;this.CLOSED=3;this.readyState=0;this._socket=null;this._listeners=new Map();this._queue=[];this._closed=false;this._protocols=protocols;this._bufferedAmount=0;
+      this._connect();
+    }
+    addEventListener(type,listener){if(!listener)return;const list=this._listeners.get(type)||new Set();list.add(listener);this._listeners.set(type,list)}
+    removeEventListener(type,listener){this._listeners.get(type)?.delete(listener)}
+    dispatchEvent(event){const type=event?.type;if(!type)return true;const handler=this['on'+type];try{if(typeof handler==='function')handler.call(this,event)}catch(_){}for(const listener of this._listeners.get(type)||[]){try{typeof listener==='function'?listener.call(this,event):listener.handleEvent?.(event)}catch(_){}}return true}
+    async _connect(){
+      try{
+        const response=await nativeFetch('/api/realtime-ticket',{method:'GET',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok||!data.ticket)throw new Error('Realtime authentication is unavailable.');
+        const relay=String(window.AJAY_SUPABASE_CONFIG?.realtimeRelayUrl||'');
+        if(!/^wss:\/\//i.test(relay)||relay.includes('REPLACE-WITH'))throw new Error('Realtime relay URL has not been configured.');
+        const target=new URL(relay);target.pathname='/realtime/v1/websocket';
+        try{const original=new URL(this.url);original.searchParams.forEach((v,k)=>{if(k!=='apikey')target.searchParams.set(k,v)})}catch(_){}
+        target.searchParams.set('ticket',data.ticket);
+        if(this._closed)return;
+        const socket=this._protocols===undefined?new NativeWebSocket(target.toString()):new NativeWebSocket(target.toString(),this._protocols);this._socket=socket;socket.binaryType=this.binaryType;
+        socket.addEventListener('open',event=>{if(this._closed){socket.close();return}this.readyState=1;this.protocol=socket.protocol;this.extensions=socket.extensions;this.dispatchEvent(new Event('open'));for(const item of this._queue.splice(0)){try{socket.send(item)}catch(_){}}});
+        socket.addEventListener('message',event=>this.dispatchEvent(new MessageEvent('message',{data:event.data,origin:event.origin,lastEventId:event.lastEventId})));
+        socket.addEventListener('error',()=>this.dispatchEvent(new Event('error')));
+        socket.addEventListener('close',event=>{this.readyState=3;this.dispatchEvent(new CloseEvent('close',{code:event.code,reason:event.reason,wasClean:event.wasClean}))});
+      }catch(error){this.readyState=3;this.dispatchEvent(new Event('error'));this.dispatchEvent(new CloseEvent('close',{code:1006,reason:String(error?.message||'Realtime connection failed').slice(0,120)}))}
+    }
+    send(data){if(this._closed)throw new Error('WebSocket is closed.');if(this.readyState===1&&this._socket)this._socket.send(data);else if(this.readyState===0)this._queue.push(data);else throw new Error('WebSocket is not open.')}
+    close(code,reason){this._closed=true;this.readyState=2;this._queue=[];if(this._socket)this._socket.close(code,reason);else{this.readyState=3;this.dispatchEvent(new CloseEvent('close',{code:code||1000,reason:reason||'closed',wasClean:true}))}}
+    get bufferedAmount(){return this._socket?.bufferedAmount||this._bufferedAmount||0}
+  }
+  window.__aoRealtimeTransport=AjayRealtimeTransport;
+})();
 async function aoAuthApi(action, body, signal) {
   const response = await fetch('/api/auth?action=' + encodeURIComponent(action), {
     method: body === undefined ? 'GET' : 'POST',
@@ -2454,119 +2526,142 @@ async function restoreAjayBffSession(client) {
   finally { if(window.__aoBffRestoreController===controller)window.__aoBffRestoreController=null; }
 }
 function installAjayHttpOnlyAuth(client) {
-  const auth = client.auth;
-  const raw = {
-    setSession: auth.setSession.bind(auth),
-    signOut: auth.signOut.bind(auth),
-    getSession: auth.getSession.bind(auth)
+  const auth=client.auth;
+  const raw={getUser:auth.getUser.bind(auth),updateUser:auth.updateUser.bind(auth)};
+  let localSession=null;
+  let authChannel=null,authGeneration=0,logoutInProgress=false;
+  const notify=async(event,session)=>{
+    try{if(typeof auth._notifyAllSubscribers==='function')await auth._notifyAllSubscribers(event,session||null)}catch(_){}
+    try{if(event==='SIGNED_OUT')client.realtime?.setAuth(AO_HTTP_ONLY_REFRESH_SENTINEL);else if(session?.access_token)client.realtime?.setAuth(session.access_token)}catch(_){}
   };
-  let authChannel = null;
-  let authGeneration=0, logoutInProgress=false;
-  try {
-    if ('BroadcastChannel' in window) {
-      authChannel = new BroadcastChannel('ao-auth-state');
-      authChannel.onmessage = event => {
-        if (event?.data?.type === 'signed-out') {
+  const makeLocalSession=session=>session?.user?{
+    access_token:AO_HTTP_ONLY_REFRESH_SENTINEL,
+    refresh_token:AO_HTTP_ONLY_REFRESH_SENTINEL,
+    token_type:'bearer',expires_in:Number(session.expires_in)||0,
+    expires_at:Number(session.expires_at)||0,user:session.user
+  }:null;
+  auth.getSession=async()=>({data:{session:localSession},error:null});
+  auth.setSession=async session=>{
+    if(!session?.user)return {data:{session:null,user:null},error:{message:'The secure session response was incomplete.'}};
+    localSession=makeLocalSession(session);
+    await notify('SIGNED_IN',localSession);
+    return {data:{session:localSession,user:localSession.user},error:null};
+  };
+  auth.getUser=async()=>{
+    if(!localSession)return {data:{user:null},error:null};
+    const result=await raw.getUser(localSession.access_token);
+    if(!result?.error&&result?.data?.user)localSession={...localSession,user:result.data.user};
+    return result;
+  };
+  auth.updateUser=async attributes=>{
+    const result=await raw.updateUser(attributes);
+    if(!result?.error&&result?.data?.user&&localSession){localSession={...localSession,user:result.data.user};await notify('USER_UPDATED',localSession)}
+    return result;
+  };
+  auth.refreshSession=async()=>{
+    const data=await aoAuthApi('refresh',{});
+    if(!data?.session)return {data:{session:null},error:{message:'Your secure session has expired.'}};
+    localSession=makeLocalSession(data.session);
+    await notify('TOKEN_REFRESHED',localSession);
+    return {data:{session:localSession,user:localSession.user},error:null};
+  };
+  try{
+    if('BroadcastChannel' in window){
+      authChannel=new BroadcastChannel('ao-auth-state');
+      authChannel.onmessage=event=>{
+        if(event?.data?.type==='signed-out'){
           authGeneration++;logoutInProgress=true;window.__aoBffAuthGeneration=authGeneration;window.__aoSignedOutLatch=true;window.__aoLogoutPending=true;window.__aoLoginAttemptPending=false;
           window.__aoBffRestoreController?.abort();window.__aoBffRefreshController?.abort();
           if(refreshTimer){clearTimeout(refreshTimer);refreshTimer=0;}
-          void raw.signOut({ scope: 'local' }).catch(()=>{}).finally(()=>{window.__aoLogoutPending=false;});
+          localSession=null;void notify('SIGNED_OUT',null).finally(()=>{window.__aoLogoutPending=false;});
         }
-        if (event?.data?.type === 'signed-in' && !window.__aoLogoutPending) {
+        if(event?.data?.type==='signed-in'&&!window.__aoLogoutPending){
           authGeneration++;logoutInProgress=false;window.__aoBffAuthGeneration=authGeneration;window.__aoSignedOutLatch=false;
           void restoreAjayBffSession(client);
         }
       };
     }
-  } catch (_) { authChannel = null; }
-  auth.signInWithPassword = async credentials => {
+  }catch(_){authChannel=null}
+  auth.signInWithPassword=async credentials=>{
     const generation=++authGeneration;logoutInProgress=false;window.__aoBffAuthGeneration=generation;window.__aoLoginAttemptPending=true;
-    try {
-      const data = await aoAuthApi('password', { email: credentials.email, password: credentials.password });
+    try{
+      const data=await aoAuthApi('password',{email:credentials.email,password:credentials.password});
       if(generation!==authGeneration||logoutInProgress)throw new Error('Sign-in was interrupted. Please try again.');
       window.__aoSignedOutLatch=false;window.__aoLogoutPending=false;window.__aoLoginAttemptPending=false;
-      const session = await aoApplyBffSession(client, data.session);
-      try { authChannel?.postMessage({ type: 'signed-in' }); } catch (_) {}
-      return { data: { user: session?.user || data.session?.user || null, session }, error: null };
-    } catch(error) { if(generation===authGeneration)window.__aoLoginAttemptPending=false; throw error; }
+      const session=await aoApplyBffSession(client,data.session);
+      try{authChannel?.postMessage({type:'signed-in'})}catch(_){}
+      return {data:{user:session?.user||data.session?.user||null,session},error:null};
+    }catch(error){if(generation===authGeneration)window.__aoLoginAttemptPending=false;throw error}
   };
-  auth.signUp = async ({ email, password, options = {} } = {}) => {
+  auth.signUp=async({email,password,options={}}={})=>{
     const generation=++authGeneration;logoutInProgress=false;window.__aoBffAuthGeneration=generation;
-    const data = await aoAuthApi('signup', { email, password, data: options.data || {} });
+    const data=await aoAuthApi('signup',{email,password,data:options.data||{}});
     if(generation!==authGeneration||logoutInProgress)throw new Error('Sign-up was interrupted. Please try again.');
-    const session = data.session ? await aoApplyBffSession(client, data.session) : null;
-    if (session) { window.__aoSignedOutLatch=false;window.__aoLogoutPending=false;try { authChannel?.postMessage({ type: 'signed-in' }); } catch (_) {} }
-    return { data: { user: session?.user || data.user || null, session }, error: null };
+    const session=data.session?await aoApplyBffSession(client,data.session):null;
+    if(session){window.__aoSignedOutLatch=false;window.__aoLogoutPending=false;try{authChannel?.postMessage({type:'signed-in'})}catch(_){}}
+    return {data:{user:session?.user||data.user||null,session},error:null};
   };
-  auth.signInWithOAuth = async ({ provider } = {}) => {
-    if (String(provider || '').toLowerCase() !== 'google') throw new Error('This sign-in provider is not configured for the secure server flow.');
+  auth.signInWithOAuth=async({provider}={})=>{
+    if(String(provider||'').toLowerCase()!=='google')throw new Error('This sign-in provider is not configured for the secure server flow.');
     window.location.assign('/api/auth?action=oauth-start');
-    return { data: { provider: 'google', url: null }, error: null };
+    return {data:{provider:'google',url:null},error:null};
   };
-  auth.resetPasswordForEmail = async email => {
-    await aoAuthApi('recover', { email });
-    return { data: {}, error: null };
+  auth.resetPasswordForEmail=async email=>{await aoAuthApi('recover',{email});return {data:{},error:null}};
+  auth.verifyRecoveryOtp=async({email,token}={})=>{
+    const data=await aoAuthApi('recover-verify',{email,token});
+    if(!data?.session?.user)throw new Error('The recovery code could not be verified. Please request a new code.');
+    window.__aoPasswordRecoveryActive=true;
+    const session=await aoApplyBffSession(client,data.session);
+    return {data:{user:session?.user||data.session.user||null,session},error:null};
   };
-  auth.verifyRecoveryOtp = async ({ email, token } = {}) => {
-    const data = await aoAuthApi('recover-verify', { email, token });
-    if (!data?.session?.access_token) throw new Error('The recovery code could not be verified. Please request a new code.');
-    window.__aoPasswordRecoveryActive = true;
-    const session = await aoApplyBffSession(client, data.session);
-    return { data: { user: session?.user || data.session.user || null, session }, error: null };
-  };
-  auth.signOut = async options => {
+  auth.signOut=async()=>{
     const userInitiated=!!window.__aoLogoutPending;
     logoutInProgress=true;authGeneration++;window.__aoBffAuthGeneration=authGeneration;window.__aoLoginAttemptPending=false;
-    window.__aoSignedOutLatch=true;
-    window.__aoBffRestoreController?.abort();window.__aoBffRefreshController?.abort();if(refreshTimer){clearTimeout(refreshTimer);refreshTimer=0;}
-    let serverError=null,accessToken='';
-    try { const current = await raw.getSession();accessToken=current?.data?.session?.access_token||'';await aoAuthApi('logout',{access_token:accessToken}); }
-    catch(error){serverError=error;}
-    try { if(userInitiated)authChannel?.postMessage({ type: 'signed-out' }); } catch (_) {}
-    let localResult=null;try{localResult=await raw.signOut({ scope: 'local' });}catch(error){if(!serverError)serverError=error;}
+    window.__aoSignedOutLatch=true;window.__aoBffRestoreController?.abort();window.__aoBffRefreshController?.abort();
+    if(refreshTimer){clearTimeout(refreshTimer);refreshTimer=0;}
+    let serverError=null;try{await aoAuthApi('logout',{})}catch(error){serverError=error}
+    localSession=null;await notify('SIGNED_OUT',null);
+    try{if(userInitiated)authChannel?.postMessage({type:'signed-out'})}catch(_){}
     if(!userInitiated)logoutInProgress=false;
     if(serverError)throw serverError;
-    return localResult||{error:null};
+    return {data:{user:null},error:null};
   };
-  let refreshTimer = 0, refreshing = false;
-  const scheduleRefresh = session => {
-    if (refreshTimer) clearTimeout(refreshTimer);
-    const expiresAt = Number(session?.expires_at || 0) * 1000;
-    if (!expiresAt) return;
-    const delay = Math.max(15000, expiresAt - Date.now() - 120000);
-    refreshTimer = setTimeout(refresh, Math.min(delay, 2147480000));
+  let refreshTimer=0,refreshing=false;
+  const scheduleRefresh=session=>{
+    if(refreshTimer)clearTimeout(refreshTimer);
+    const expiresAt=Number(session?.expires_at||0)*1000;if(!expiresAt)return;
+    const delay=Math.max(15000,expiresAt-Date.now()-120000);
+    refreshTimer=setTimeout(refresh,Math.min(delay,2147480000));
   };
-  const refresh = async () => {
-    if (refreshing || logoutInProgress || window.__aoSignedOutLatch || window.__aoLogoutPending || document.visibilityState === 'prerender') return;
-    const generation=authGeneration,controller=new AbortController();window.__aoBffRefreshController=controller;refreshing = true;
-    try {
-      const data = await aoAuthApi('refresh', {},controller.signal);
+  const refresh=async()=>{
+    if(refreshing||logoutInProgress||window.__aoSignedOutLatch||window.__aoLogoutPending||document.visibilityState==='prerender')return;
+    const generation=authGeneration,controller=new AbortController();window.__aoBffRefreshController=controller;refreshing=true;
+    try{
+      const data=await aoAuthApi('refresh',{},controller.signal);
       if(generation!==authGeneration||logoutInProgress||window.__aoSignedOutLatch||window.__aoLogoutPending)return;
-      if (data?.session) { const session = await aoApplyBffSession(client, data.session); if(generation===authGeneration&&!logoutInProgress&&!window.__aoSignedOutLatch)scheduleRefresh(session); }
-    } catch (error) {
-      if (error?.status === 401 || error?.status === 400) {
+      if(data?.session){const session=await aoApplyBffSession(client,data.session);if(generation===authGeneration&&!logoutInProgress&&!window.__aoSignedOutLatch)scheduleRefresh(session)}
+    }catch(error){
+      if(error?.status===401||error?.status===400){
         if(generation!==authGeneration||logoutInProgress||window.__aoSignedOutLatch)return;
         window.__aoSignedOutLatch=true;window.__aoLogoutPending=true;window.__aoLoginAttemptPending=false;authGeneration++;window.__aoBffAuthGeneration=authGeneration;
-        try { await aoAuthApi('logout', {}); } catch (_) {}
-        try { await raw.signOut({ scope: 'local' }); } catch (_) {}
-        window.__aoLogoutPending=false;
-      } else if(!controller.signal.aborted&&generation===authGeneration&&!logoutInProgress&&!window.__aoSignedOutLatch) { refreshTimer = setTimeout(refresh, 20000); }
-      if(!controller.signal.aborted)console.warn('[Auth] Background session refresh:', error?.message || error);
-    } finally { refreshing = false;if(window.__aoBffRefreshController===controller)window.__aoBffRefreshController=null; }
+        try{await aoAuthApi('logout',{})}catch(_){}
+        localSession=null;await notify('SIGNED_OUT',null);window.__aoLogoutPending=false;
+      }else if(!controller.signal.aborted&&generation===authGeneration&&!logoutInProgress&&!window.__aoSignedOutLatch){refreshTimer=setTimeout(refresh,20000)}
+      if(!controller.signal.aborted)console.warn('[Auth] Background session refresh:',error?.message||error);
+    }finally{refreshing=false;if(window.__aoBffRefreshController===controller)window.__aoBffRefreshController=null}
   };
-  auth.onAuthStateChange((event, session) => {
-    if ((logoutInProgress||window.__aoSignedOutLatch||window.__aoLogoutPending) && event!=='SIGNED_OUT') return;
-    if (session?.access_token) scheduleRefresh(session);
-    else if (event === 'SIGNED_OUT' && refreshTimer) { clearTimeout(refreshTimer); refreshTimer = 0; }
+  auth.onAuthStateChange((event,session)=>{
+    if((logoutInProgress||window.__aoSignedOutLatch||window.__aoLogoutPending)&&event!=='SIGNED_OUT')return;
+    if(session?.access_token)scheduleRefresh(session);
+    else if(event==='SIGNED_OUT'&&refreshTimer){clearTimeout(refreshTimer);refreshTimer=0}
   });
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return;
-    if(logoutInProgress||window.__aoSignedOutLatch||window.__aoLogoutPending)return;
-    raw.getSession().then(({ data }) => {
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState!=='visible'||logoutInProgress||window.__aoSignedOutLatch||window.__aoLogoutPending)return;
+    auth.getSession().then(({data})=>{
       if(logoutInProgress||window.__aoSignedOutLatch||window.__aoLogoutPending)return;
-      const expiresAt = Number(data?.session?.expires_at || 0) * 1000;
-      if (data?.session && expiresAt && expiresAt - Date.now() < 180000) void refresh();
-    }).catch(() => {});
+      const expiresAt=Number(data?.session?.expires_at||0)*1000;
+      if(data?.session&&expiresAt&&expiresAt-Date.now()<180000)void refresh();
+    }).catch(()=>{});
   });
 }
 window.aoSupabaseReady = (function initAjaySupabase(){
@@ -2580,7 +2675,9 @@ window.aoSupabaseReady = (function initAjaySupabase(){
         if (window.supabase?.createClient) {
           if (!window.ajaySupabase) {
             const client = window.supabase.createClient(cfg.url, cfg.anonKey, {
-              auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, flowType: 'pkce' }
+              auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, flowType: 'pkce' },
+              global: { fetch: window.__aoSupabaseProxyFetch },
+              realtime: { transport: window.__aoRealtimeTransport }
             });
             window.ajaySupabase = client;
             installAjayHttpOnlyAuth(client);
@@ -4104,7 +4201,7 @@ $('#newsletterForm').addEventListener('submit',async e=>{
  // Always submit newsletter sign-ups with a dedicated anonymous Supabase client.
  // This keeps subscriptions independent of whichever account may be signed in on this browser.
  const newsletterDb=window.__aoNewsletterAnonClient||(window.supabase?.createClient&&cfg.url&&cfg.anonKey
-   ?(window.__aoNewsletterAnonClient=window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}}))
+   ?(window.__aoNewsletterAnonClient=window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:window.__aoSupabaseAnonymousProxyFetch},realtime:{transport:window.__aoRealtimeTransport}}))
    :db);
  if(!newsletterDb||typeof newsletterDb.functions?.invoke!=='function'){
    setMessage('Newsletter sign-up is temporarily unavailable. Please try again later.','error');
