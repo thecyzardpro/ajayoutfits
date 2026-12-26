@@ -1,3 +1,4 @@
+
 'use strict';
 
 const http = require('http');
@@ -15,8 +16,10 @@ const VERCEL_AUTOMATION_BYPASS_SECRET =
 
 const MAX_CONNECTIONS = Number(process.env.MAX_CONNECTIONS || 500);
 const MAX_PAYLOAD = 1024 * 1024;
+const MAX_PENDING_FRAMES = 200;
 const TICKET_TIMEOUT_MS = 10000;
 const UPSTREAM_TIMEOUT_MS = 15000;
+const CLOSE_GRACE_MS = 2000;
 
 if (
   !SUPABASE_URL ||
@@ -33,6 +36,14 @@ if (!VERCEL_AUTOMATION_BYPASS_SECRET) {
   throw new Error(
     'Set VERCEL_AUTOMATION_BYPASS_SECRET in Railway.'
   );
+}
+
+if (!Number.isSafeInteger(PORT) || PORT < 1 || PORT > 65535) {
+  throw new Error('PORT must be a valid TCP port.');
+}
+
+if (!Number.isSafeInteger(MAX_CONNECTIONS) || MAX_CONNECTIONS < 1) {
+  throw new Error('MAX_CONNECTIONS must be a positive integer.');
 }
 
 const project = new URL(SUPABASE_URL);
@@ -98,6 +109,33 @@ const wss = new WebSocket.Server({
 
 let activeConnections = 0;
 
+function safeCloseCode(code, fallback = 1011) {
+  const value = Number(code);
+
+  // 1004, 1005, 1006 and 1015 are reserved.
+  if (
+    !Number.isInteger(value) ||
+    value < 1000 ||
+    value >= 5000 ||
+    [1004, 1005, 1006, 1015].includes(value)
+  ) {
+    return fallback;
+  }
+
+  return value;
+}
+
+function safeCloseReason(value, fallback) {
+  let reason = String(value || fallback || 'connection closed');
+
+  // WebSocket close reason must fit within 123 UTF-8 bytes.
+  while (Buffer.byteLength(reason, 'utf8') > 123) {
+    reason = reason.slice(0, -1);
+  }
+
+  return reason || 'connection closed';
+}
+
 async function resolveTicket(ticket) {
   const endpoint =
     `${AUTH_API_BASE}/api/realtime-ticket?action=resolve`;
@@ -129,7 +167,7 @@ async function resolveTicket(ticket) {
   try {
     data = raw ? JSON.parse(raw) : {};
   } catch (_) {
-    // Do not log the raw response.
+    // Never log the raw response.
   }
 
   if (!response.ok) {
@@ -141,6 +179,7 @@ async function resolveTicket(ticket) {
       `Realtime ticket resolve failed (${response.status})` +
       (reason ? `: ${reason}` : '')
     );
+
     error.status = response.status;
     throw error;
   }
@@ -233,45 +272,108 @@ wss.on('connection', (client, req, ticket, incomingUrl) => {
   let accessToken = '';
   let rotationTimer = null;
   let upstreamTimer = null;
+  let closeTimer = null;
   let draining = false;
-
-  const pending = [];
   let pendingBytes = 0;
 
-  const closeBoth = (code = 1000, reason = 'closed') => {
+  const pending = [];
+
+  const clearTimers = () => {
+    if (rotationTimer) {
+      clearTimeout(rotationTimer);
+      rotationTimer = null;
+    }
+
+    if (upstreamTimer) {
+      clearTimeout(upstreamTimer);
+      upstreamTimer = null;
+    }
+
+    if (closeTimer) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+  };
+
+  const terminateSocket = socket => {
+    if (!socket || socket.readyState === WebSocket.CLOSED) {
+      return;
+    }
+
+    try {
+      socket.terminate();
+    } catch (_) {}
+  };
+
+  const closeBoth = (
+    code = 1000,
+    reason = 'connection closed',
+    source = 'relay'
+  ) => {
     if (closed) return;
 
     closed = true;
 
-    activeConnections = Math.max(
-      0,
-      activeConnections - 1
+    activeConnections = Math.max(0, activeConnections - 1);
+
+    clearTimers();
+
+    const finalCode = safeCloseCode(code);
+    const finalReason = safeCloseReason(reason, 'connection closed');
+
+    process.stdout.write(
+      `[realtime] closing connection: source=${source}; code=${finalCode}; reason=${finalReason}\n`
     );
 
-    if (rotationTimer) clearTimeout(rotationTimer);
-    if (upstreamTimer) clearTimeout(upstreamTimer);
-
-    try {
+    for (const socket of [upstream, client]) {
       if (
-        upstream &&
-        upstream.readyState < WebSocket.CLOSING
+        socket &&
+        socket.readyState !== WebSocket.CLOSED &&
+        socket.readyState !== WebSocket.CLOSING
       ) {
-        upstream.close(code, reason);
+        try {
+          socket.close(finalCode, finalReason);
+        } catch (_) {
+          terminateSocket(socket);
+        }
       }
-    } catch (_) {}
+    }
 
-    try {
-      if (client.readyState < WebSocket.CLOSING) {
-        client.close(code, reason);
-      }
-    } catch (_) {}
+    // Do not leave sockets hanging if a peer does not complete
+    // the WebSocket closing handshake.
+    closeTimer = setTimeout(() => {
+      terminateSocket(upstream);
+      terminateSocket(client);
+      closeTimer = null;
+    }, CLOSE_GRACE_MS);
+
+    if (typeof closeTimer.unref === 'function') {
+      closeTimer.unref();
+    }
   };
 
-  // Register immediately so disconnects during ticket resolution
-  // cannot leave an active connection behind.
-  client.on('close', () => closeBoth());
-  client.on('error', () => {
-    closeBoth(1011, 'client error');
+  client.on('close', (code, reason) => {
+    process.stdout.write(
+      `[realtime] browser client closed: code=${code}; reason=${String(reason || '').slice(0, 120)}\n`
+    );
+
+    closeBoth(
+      1000,
+      'browser client disconnected',
+      'browser'
+    );
+  });
+
+  client.on('error', error => {
+    process.stderr.write(
+      `[realtime] browser client error: ${String(error?.message || 'unknown error').slice(0, 160)}\n`
+    );
+
+    closeBoth(
+      1011,
+      'browser client error',
+      'browser'
+    );
   });
 
   const sendFrame = raw => {
@@ -295,7 +397,8 @@ wss.on('connection', (client, req, ticket, incomingUrl) => {
       Array.isArray(frame) &&
       frame.length >= 5 &&
       frame[4] &&
-      typeof frame[4] === 'object'
+      typeof frame[4] === 'object' &&
+      !Array.isArray(frame[4])
     ) {
       const event = String(frame[3] || '');
 
@@ -340,7 +443,11 @@ wss.on('connection', (client, req, ticket, incomingUrl) => {
         `[realtime] frame forwarding failed: ${String(error?.message || 'unknown error').slice(0, 120)}\n`
       );
 
-      closeBoth(1011, 'relay frame forwarding failed');
+      closeBoth(
+        1011,
+        'relay frame forwarding failed',
+        'relay'
+      );
     } finally {
       draining = false;
 
@@ -360,12 +467,13 @@ wss.on('connection', (client, req, ticket, incomingUrl) => {
     pendingBytes += raw.length;
 
     if (
-      pending.length >= 200 ||
+      pending.length >= MAX_PENDING_FRAMES ||
       pendingBytes > MAX_PAYLOAD
     ) {
       return closeBoth(
         1009,
-        'too many queued frames'
+        'too many queued frames',
+        'relay'
       );
     }
 
@@ -387,7 +495,8 @@ wss.on('connection', (client, req, ticket, incomingUrl) => {
       ) {
         return closeBoth(
           1008,
-          'ticket unavailable'
+          'ticket unavailable',
+          'ticket'
         );
       }
 
@@ -428,14 +537,15 @@ wss.on('connection', (client, req, ticket, incomingUrl) => {
 
           closeBoth(
             1011,
-            'upstream connection timeout'
+            'upstream connection timeout',
+            'relay'
           );
         }
       }, UPSTREAM_TIMEOUT_MS + 1000);
 
       upstream.on('open', () => {
         if (closed) {
-          upstream.close();
+          terminateSocket(upstream);
           return;
         }
 
@@ -458,17 +568,18 @@ wss.on('connection', (client, req, ticket, incomingUrl) => {
 
           closeBoth(
             4001,
-            'rotate realtime ticket'
+            'rotate realtime ticket',
+            'relay rotation'
           );
         }, 25 * 60 * 1000);
       });
 
-      upstream.on('message', data => {
+      upstream.on('message', (data, isBinary) => {
         if (
           !closed &&
           client.readyState === WebSocket.OPEN
         ) {
-          client.send(data, error => {
+          client.send(data, { binary: isBinary }, error => {
             if (error) {
               process.stderr.write(
                 '[realtime] client forwarding failed\n'
@@ -476,7 +587,8 @@ wss.on('connection', (client, req, ticket, incomingUrl) => {
 
               closeBoth(
                 1011,
-                'client forwarding failed'
+                'client forwarding failed',
+                'relay'
               );
             }
           });
@@ -490,19 +602,27 @@ wss.on('connection', (client, req, ticket, incomingUrl) => {
 
         closeBoth(
           1011,
-          'upstream handshake rejected'
+          'upstream handshake rejected',
+          'Supabase handshake'
         );
       });
 
       upstream.on('close', (code, reason) => {
+        const closeReason = String(reason || '').slice(0, 120);
+
         process.stdout.write(
-          `[realtime] Supabase upstream closed: code=${code}; reason=${String(reason || '').slice(0, 100)}\n`
+          `[realtime] Supabase upstream closed: code=${code}; reason=${closeReason}; relayAlreadyClosing=${closed}\n`
         );
 
-        closeBoth(
-          code || 1000,
-          String(reason || 'upstream closed').slice(0, 100)
-        );
+        if (!closed) {
+          const normal = code === 1000;
+
+          closeBoth(
+            normal ? 1000 : 1011,
+            normal ? 'upstream closed normally' : 'upstream unavailable',
+            'Supabase'
+          );
+        }
       });
 
       upstream.on('error', error => {
@@ -512,22 +632,30 @@ wss.on('connection', (client, req, ticket, incomingUrl) => {
 
         closeBoth(
           1011,
-          'upstream unavailable'
+          'upstream unavailable',
+          'Supabase'
         );
       });
 
     } catch (error) {
       const status = Number(error?.status || 0);
+
       process.stderr.write(
         `[realtime] connection setup failed: ${String(error?.message || 'unknown error').slice(0, 220)}\n`
       );
 
-      // Invalid/expired tickets are client-auth failures. API/network/Redis
-      // outages are transient server failures and must not masquerade as 1008.
       if (status === 401 || status === 404) {
-        closeBoth(1008, 'ticket rejected');
+        closeBoth(
+          1008,
+          'ticket rejected',
+          'ticket'
+        );
       } else {
-        closeBoth(1011, 'authentication service unavailable');
+        closeBoth(
+          1011,
+          'authentication service unavailable',
+          'ticket API'
+        );
       }
     }
   };
@@ -558,10 +686,23 @@ process.on('SIGTERM', () => {
     '[realtime] shutting down\n'
   );
 
-  try {
-    wss.close();
-    server.close();
-  } finally {
-    process.exit(0);
+  for (const client of wss.clients) {
+    try {
+      client.close(1001, 'server shutting down');
+    } catch (_) {
+      try {
+        client.terminate();
+      } catch (_) {}
+    }
   }
+
+  wss.close();
+
+  server.close(() => {
+    process.exit(0);
+  });
+
+  setTimeout(() => {
+    process.exit(1);
+  }, 5000).unref();
 });
