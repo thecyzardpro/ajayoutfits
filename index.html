@@ -8475,8 +8475,9 @@ img{height:auto}
  function state(s){if(s.revoked_at)return 'revoked';let age=Date.now()-new Date(s.last_seen||0).getTime();return age<90000?'online':age<300000?'idle':'offline'}
  function ago(v){if(!v)return '—';let d=Math.max(0,Date.now()-new Date(v).getTime());if(d<60000)return 'Just now';if(d<3600000)return Math.floor(d/60000)+'m ago';if(d<86400000)return Math.floor(d/3600000)+'h ago';return new Date(v).toLocaleString()}
  function notice(msg,error=false){const el=$('#aoDeviceMessage');if(el){el.textContent=msg;el.style.color=error?'#b42318':''}}
- async function client(){await window.aoSupabaseReady;return window.ajaySupabase||null}
- async function currentUser(){const c=await client();if(!c)return null;const {data,error}=await c.auth.getUser();if(error||!data?.user)return null;return data.user}
+ const withTimeout=(promise,ms,label)=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error(label||'Request timed out. Please try again.')),ms);Promise.resolve(promise).then(value=>{clearTimeout(timer);resolve(value)},error=>{clearTimeout(timer);reject(error)})});
+ async function client(){if(window.aoSupabaseReady)await withTimeout(window.aoSupabaseReady,12000,'Secure sign-in is still loading. Please try Refresh again.');return window.ajaySupabase||null}
+ async function currentUser(){const c=await client();if(!c)return null;const {data,error}=await withTimeout(c.auth.getUser(),12000,'Could not verify the administrator session. Please try again.');if(error||!data?.user)return null;return data.user}
  async function isAdmin(c,u){if(!u)return false;const {data,error}=await c.from('ao_user_roles').select('role').eq('user_id',u.id).maybeSingle();return !error&&String(data?.role||'').trim().toLowerCase()==='admin'}
  async function heartbeat(){
   const c=await client();if(!c)return;
@@ -8493,7 +8494,7 @@ img{height:auto}
    let r=result.data;
    // A 200 response with rotate_session handles an ID left by another account in this browser.
    if(r?.rotate_session){rotateId();result=await send();if(result.error)throw result.error;r=result.data;}
-   if(r?.revoked){notice('This device session has been revoked. Signing out…',true);rotateId();await c.auth.signOut();return;}
+   if(r?.revoked){notice('This device session has been revoked. Signing out and returning Home…',true);rotateId();try{await c.auth.signOut()}finally{window.location.replace('/')}return;}
   }catch(e){console.warn('[Device manager] Heartbeat unavailable:',e?.message||e)}
  }
  function render(){
@@ -8534,22 +8535,22 @@ img{height:auto}
    if(status==='SUBSCRIBED'){realtimeConnected=true;notice('Live device updates connected. Refresh remains available for a manual fetch.')}
    else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)){
     realtimeConnected=false;if(realtimeChannel===channel)realtimeChannel=null;
-    notice('Live updates are reconnecting. Use Refresh to fetch the latest sessions.',true);
+    notice('Live updates are temporarily unavailable. Use Refresh to fetch the latest sessions.',false);
     if(!realtimeRetryTimer)realtimeRetryTimer=setTimeout(()=>{realtimeRetryTimer=null;ensureDeviceRealtime(c)},5000);
    }
   });
  }
  async function load(){if(busy){realtimeQueued=true;return}busy=true;try{const c=await client(),u=await currentUser();if(!c||!u){notice('Sign in with an administrator account to view device sessions.',true);return}if(!await isAdmin(c,u)){notice('Administrator access is required.',true);return}await ensureDeviceRealtime(c);const {data,error}=await c.from('ao_device_sessions').select('session_id,user_id,email,display_name,role,device_name,browser_name,os_name,ip_address,created_at,last_seen,revoked_at').order('last_seen',{ascending:false}).limit(500);if(error)throw error;sessions=data||[];if(realtimeConnected)notice('Device activity updated '+new Date().toLocaleTimeString()+' · Live updates connected');render()}catch(e){notice(e?.message?.includes('ao_device_sessions')?'Device Manager database setup is required. Run the supplied SQL setup file in Supabase first.':(e?.message||'Could not load device sessions.'),true)}finally{busy=false;if(realtimeQueued){realtimeQueued=false;setTimeout(()=>load(),120)}}}
- async function refreshNow(){const button=$('#aoDeviceRefresh');if(button){button.disabled=true;button.setAttribute('aria-busy','true')}notice('Refreshing device sessions…');try{const c=await client(),u=await currentUser();if(!c||!u)throw Error('Sign in with an administrator account to view device sessions.');if(!await isAdmin(c,u))throw Error('Administrator access is required.');const {data,error}=await c.from('ao_device_sessions').select('session_id,user_id,email,display_name,role,device_name,browser_name,os_name,ip_address,created_at,last_seen,revoked_at').order('last_seen',{ascending:false}).limit(500);if(error)throw error;sessions=data||[];render();notice('Device sessions refreshed '+new Date().toLocaleTimeString()+(realtimeConnected?' · Live updates connected':' · Live updates are still reconnecting.'));}catch(e){notice(e?.message||'Could not refresh device sessions.',true)}finally{if(button){button.disabled=false;button.removeAttribute('aria-busy')}}}
- async function revoke(id){if(!id||!confirm('Revoke this device session? The device will be signed out when it next checks in.'))return;try{const c=await client(),u=await currentUser();if(!c||!await isAdmin(c,u))throw Error('Administrator access required.');const {error}=await c.from('ao_device_sessions').update({revoked_at:new Date().toISOString(),revoked_by:u.id}).eq('session_id',id).is('revoked_at',null);if(error)throw error;notice('Session revoked.');await load()}catch(e){notice(e?.message||'Could not revoke this session.',true)}}
- root.addEventListener('click',e=>{const hide=e.target.closest('[data-ao-toggle-hidden]');if(hide){const id=hide.getAttribute('data-ao-toggle-hidden');if(hiddenSessions.has(id))hiddenSessions.delete(id);else hiddenSessions.add(id);saveHidden();render();return}const b=e.target.closest('[data-ao-revoke]');if(b)revoke(b.getAttribute('data-ao-revoke'))});
+ async function refreshNow(){const button=root.querySelector('#aoDeviceRefresh');if(button){if(button.disabled)return;button.disabled=true;button.setAttribute('aria-busy','true')}notice('Refreshing device sessions…');try{const c=await client(),u=await currentUser();if(!c||!u)throw Error('Sign in with an administrator account to view device sessions.');if(!await isAdmin(c,u))throw Error('Administrator access is required.');const result=await withTimeout(c.from('ao_device_sessions').select('session_id,user_id,email,display_name,role,device_name,browser_name,os_name,ip_address,created_at,last_seen,revoked_at').order('last_seen',{ascending:false}).limit(500),15000,'Device refresh timed out. Check your connection and try again.');if(result.error)throw result.error;sessions=result.data||[];render();notice('Device sessions refreshed '+new Date().toLocaleTimeString()+(realtimeConnected?' · Live updates connected':' · Manual refresh complete; live updates are reconnecting.'));}catch(e){notice(e?.message||'Could not refresh device sessions.',true)}finally{if(button){button.disabled=false;button.removeAttribute('aria-busy')}}}
+ async function revoke(id){if(!id||!confirm('Revoke this device session? It will be signed out when it next checks in.'))return;try{const c=await client(),u=await currentUser();if(!c||!u||!await isAdmin(c,u))throw Error('Administrator access required.');const result=await withTimeout(c.from('ao_device_sessions').update({revoked_at:new Date().toISOString(),revoked_by:u.id}).eq('session_id',id).is('revoked_at',null).select('session_id,revoked_at'),15000,'Revoke request timed out. Please refresh and check the session status.');if(result.error)throw result.error;if(!Array.isArray(result.data)||result.data.length!==1)throw Error('No session was revoked. It may already be revoked or the database permissions blocked the update.');const updated=result.data[0];sessions=sessions.map(row=>String(row.session_id)===String(id)?{...row,...updated}:row);render();notice('Session revoked. The device will sign out on its next heartbeat (normally within 45 seconds while online).');}catch(e){notice(e?.message||'Could not revoke this session.',true)}}
+ root.addEventListener('click',e=>{const refresh=e.target.closest('#aoDeviceRefresh');if(refresh){e.preventDefault();e.stopPropagation();refreshNow();return}const hide=e.target.closest('[data-ao-toggle-hidden]');if(hide){const id=hide.getAttribute('data-ao-toggle-hidden');if(hiddenSessions.has(id))hiddenSessions.delete(id);else hiddenSessions.add(id);saveHidden();render();return}const b=e.target.closest('[data-ao-revoke]');if(b)revoke(b.getAttribute('data-ao-revoke'))});
  root.querySelector('#aoDeviceTabs')?.addEventListener('click',e=>{const b=e.target.closest('[data-device-filter]');if(!b)return;activeFilter=b.dataset.deviceFilter;render()});
- $('#aoDeviceRefresh')?.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();refreshNow()});$('#aoDeviceSearch')?.addEventListener('input',render);
- $('#aoDeviceRevokeAll')?.addEventListener('click',async()=>{if(!confirm('Revoke every active session except the device you are using?'))return;try{const c=await client(),u=await currentUser();if(!c||!await isAdmin(c,u))throw Error('Administrator access required.');const {error}=await c.from('ao_device_sessions').update({revoked_at:new Date().toISOString(),revoked_by:u.id}).neq('session_id',deviceId).is('revoked_at',null);if(error)throw error;notice('All other active sessions have been revoked.');await load()}catch(e){notice(e?.message||'Could not revoke sessions.',true)}});
+ root.querySelector('#aoDeviceSearch')?.addEventListener('input',render);
+ root.querySelector('#aoDeviceRevokeAll')?.addEventListener('click',async()=>{if(!confirm('Revoke ALL active device sessions, including the Admin session you are using? You will be signed out and returned to Home.'))return;const button=root.querySelector('#aoDeviceRevokeAll');if(button)button.disabled=true;try{const c=await client(),u=await currentUser();if(!c||!u||!await isAdmin(c,u))throw Error('Administrator access required.');const result=await withTimeout(c.from('ao_device_sessions').update({revoked_at:new Date().toISOString(),revoked_by:u.id}).is('revoked_at',null).select('session_id,revoked_at'),15000,'Revoke-all request timed out. Please refresh and check the session status.');if(result.error)throw result.error;const changed=result.data||[];if(!changed.length){notice('No other active sessions were found to revoke.');return}const byId=new Map(changed.map(row=>[String(row.session_id),row]));sessions=sessions.map(row=>byId.has(String(row.session_id))?{...row,...byId.get(String(row.session_id))}:row);render();notice(changed.length+' active session(s), including this Admin session, revoked. Signing out and returning Home…');setTimeout(()=>{heartbeat().catch(err=>console.warn('[Device manager] Revoke-all sign-out deferred:',err?.message||err));},250);}catch(e){notice(e?.message||'Could not revoke sessions.',true)}finally{if(button)button.disabled=false}});
  window.addEventListener('ao:admin-workspace-opened',()=>{if(isManagerVisible())load()});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){heartbeat();if(isManagerVisible())load()}});
  window.addEventListener('focus',()=>{heartbeat();if(isManagerVisible())load()});
- (async()=>{await heartbeat();heartbeatTimer=setInterval(heartbeat,45000)})();
+ (async()=>{await heartbeat();heartbeatTimer=setInterval(heartbeat,15000)})();
 })();
 </script>
 
@@ -10086,3 +10087,83 @@ html body header.header .nav .actions #aoAccountActions .ao-account-action[hidde
 html body header.header .nav .actions #aoAccountActions[hidden] #aoTopSignOut,
 html body header.header .nav .actions #aoAccountActions #aoTopSignOut[hidden]{display:none!important;visibility:hidden!important}
 </style>
+
+
+<script id="ao-global-device-revocation-guard">
+(()=>{
+ 'use strict';
+ if(window.__AO_GLOBAL_DEVICE_REVOCATION_GUARD__)return;
+ window.__AO_GLOBAL_DEVICE_REVOCATION_GUARD__=true;
+ // The Device Manager runtime already performs heartbeat checks when its root exists.
+ if(document.getElementById('aoDeviceManager'))return;
+
+ const newId=()=>{
+  try{return crypto.randomUUID?crypto.randomUUID():('ao-'+Date.now()+'-'+Math.random().toString(36).slice(2))}
+  catch(_){return 'ao-'+Date.now()+'-'+Math.random().toString(36).slice(2)}
+ };
+ const deviceId=(()=>{
+  try{
+   let value=localStorage.getItem('ao_device_session_id');
+   if(!value){value=newId();localStorage.setItem('ao_device_session_id',value)}
+   return value;
+  }catch(_){return newId()}
+ })();
+ const ua=navigator.userAgent||'';
+ function device(){
+  const os=/iPhone|iPad|iPod/.test(ua)?'iOS':/Android/.test(ua)?'Android':/Windows/.test(ua)?'Windows':/Mac OS/.test(ua)?'macOS':/Linux/.test(ua)?'Linux':'Unknown OS';
+  const browser=/Edg\//.test(ua)?'Edge':/Firefox\//.test(ua)?'Firefox':/CriOS\//.test(ua)?'Chrome iOS':/Chrome\//.test(ua)?'Chrome':/Safari\//.test(ua)&&!/Chrome|CriOS/.test(ua)?'Safari':'Browser';
+  const kind=/iPhone|Android.*Mobile|Mobile/.test(ua)?'Mobile':/iPad|Tablet/.test(ua)?'Tablet':'Desktop';
+  return {device_name:kind+' '+os,browser_name:browser,os_name:os,user_agent:ua.slice(0,500)};
+ }
+
+ let running=false;
+ let stopped=false;
+
+ async function checkRevocation(){
+  if(running||stopped)return;
+  running=true;
+  try{
+   if(window.aoSupabaseReady)await Promise.race([
+    window.aoSupabaseReady,
+    new Promise((_,reject)=>setTimeout(()=>reject(new Error('Supabase initialization timeout')),12000))
+   ]);
+   const c=window.ajaySupabase;
+   if(!c)return;
+   const {data}=await c.auth.getSession();
+   if(!data?.session?.access_token)return;
+
+   const result=await c.functions.invoke('ao-device-session',{
+    body:{
+     action:'heartbeat',
+     session_id:deviceId,
+     ...device()
+    }
+   });
+
+   if(result.error)throw result.error;
+
+   if(result.data?.revoked){
+    stopped=true;
+    try{localStorage.setItem('ao_device_session_id',newId())}catch(_){}
+    try{await c.auth.signOut()}catch(error){
+     console.warn('[Device security] Sign-out after revocation:',error?.message||error);
+    }finally{
+     window.location.replace('/');
+    }
+   }
+  }catch(error){
+   console.warn('[Device security] Revocation check deferred:',error?.message||error);
+  }finally{
+   running=false;
+  }
+ }
+
+ checkRevocation();
+ const timer=setInterval(checkRevocation,15000);
+ window.addEventListener('focus',checkRevocation);
+ document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden)checkRevocation();
+ });
+ window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
+})();
+</script>
