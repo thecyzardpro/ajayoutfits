@@ -57,9 +57,9 @@ function config() {
   if (!url || !key) throw new Error('Server configuration is missing SUPABASE_URL or SUPABASE_ANON_KEY.');
   return { url, key };
 }
-async function persistSession(res, data) {
-  const stored = await createSession(data);
-  appendCookies(res, [sessionCookie(stored.id), clearLegacyCookie()]);
+async function persistSession(res, data, options = {}) {
+  const stored = await createSession(data, options);
+  appendCookies(res, [sessionCookie(stored.id, stored.maxAge), clearLegacyCookie()]);
   return publicSession(stored.record);
 }
 function clearAllSessionCookies(res) { appendCookies(res, [clearSessionCookie(), clearLegacyCookie(), clearCookie(PKCE_COOKIE, 'Lax')]); }
@@ -114,6 +114,7 @@ async function rateLimit(req, action, identity = '') {
     password: { limit: 12, window: 900 },
     signup: { limit: 5, window: 3600 },
     recover: { limit: 5, window: 3600 },
+    'recover-update': { limit: 8, window: 900 },
     verify: { limit: 10, window: 900 },
     'recover-verify': { limit: 10, window: 900 },
     refresh: { limit: 60, window: 60 },
@@ -232,8 +233,8 @@ module.exports = async function handler(req, res) {
       catch (_) { return redirect(res, `${siteOrigin(req)}/?ao_auth_error=verify`); }
       if (type === 'recovery') {
         if (!verified.refresh_token) throw new Error('Recovery verification did not return a session.');
-        const stored = await createSession(verified);
-        return redirect(res, `${siteOrigin(req)}/?ao_recovery=1`, [sessionCookie(stored.id), clearLegacyCookie()]);
+        const stored = await createSession(verified, { recovery: true });
+        return redirect(res, `${siteOrigin(req)}/?ao_recovery=1`, [sessionCookie(stored.id, stored.maxAge), clearLegacyCookie()]);
       }
       const email = encodeURIComponent(String(verified.user?.email || '').slice(0, 254));
       return redirect(res, `${siteOrigin(req)}/?ao_email_confirm=1&verified=1${email ? `&email=${email}` : ''}`);
@@ -275,7 +276,7 @@ module.exports = async function handler(req, res) {
         return json(res, 503, { error: 'Secure session service is temporarily unavailable. Please retry.' });
       }
     }
-    if (!['password', 'signup', 'recover', 'recover-verify', 'refresh', 'logout', 'verify'].includes(action)) {
+    if (!['password', 'signup', 'recover', 'recover-verify', 'recover-update', 'refresh', 'logout', 'verify'].includes(action)) {
       return json(res, 404, { error: 'Authentication action not found.' });
     }
     if (req.method !== 'POST') return json(res, 405, { error: 'POST required.' });
@@ -283,6 +284,7 @@ module.exports = async function handler(req, res) {
     const body = await readBody(req);
     const identity = action === 'password' || action === 'signup' || action === 'recover' || action === 'recover-verify'
       ? String(body.email || '').trim().toLowerCase()
+      : action === 'recover-update' ? String(cookies[COOKIE] || '')
       : action === 'verify' ? String(body.token_hash || '') : '';
     const limit = await rateLimit(req, action, identity);
     if (!limit.allowed) { res.setHeader('Retry-After', String(limit.retryAfter)); return json(res, 429, { error: 'Too many requests. Please wait before trying again.' }); }
@@ -312,7 +314,26 @@ module.exports = async function handler(req, res) {
       }
       const verified = await supabaseRequest('verify', 'POST', { email, token, type: 'recovery' });
       if (!verified.refresh_token || !verified.access_token || !verified.user) throw new Error('The recovery code could not be verified. Request a new code and try again.');
-      return json(res, 200, { session: await persistSession(res, verified) });
+      return json(res, 200, { session: await persistSession(res, verified, { recovery: true }) });
+    }
+    if (action === 'recover-update') {
+      const sessionId = cookies[COOKIE];
+      if (!sessionId) { appendCookies(res, [clearSessionCookie(), clearLegacyCookie()]); return json(res, 401, { error: 'Your password-reset session has expired. Request a new verification code and try again.', code: 'RECOVERY_SESSION_EXPIRED' }); }
+      let record;
+      try { record = await getFreshSession(sessionId); }
+      catch (error) {
+        if ([400, 401].includes(Number(error.status))) { try { await deleteSession(sessionId); } catch (_) {} appendCookies(res, [clearSessionCookie(), clearLegacyCookie()]); return json(res, 401, { error: 'Your password-reset session has expired. Request a new verification code and try again.', code: 'RECOVERY_SESSION_EXPIRED' }); }
+        throw error;
+      }
+      if (!record || record.recovery !== true) { try { await deleteSession(sessionId); } catch (_) {} appendCookies(res, [clearSessionCookie(), clearLegacyCookie()]); return json(res, 401, { error: 'Your password-reset session is no longer valid. Request a new verification code and try again.', code: 'RECOVERY_SESSION_INVALID' }); }
+      const password = String(body.password || '');
+      const strongPassword = password.length >= 10 && /[A-Z]/.test(password) && /[a-z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password);
+      if (!strongPassword) return json(res, 400, { error: 'Password must contain at least 10 characters, including uppercase, lowercase, a number and a symbol.', code: 'WEAK_PASSWORD' });
+      const updatedUser = await supabaseRequest('user', 'PUT', { password }, record.access_token);
+      if (!updatedUser || !updatedUser.id) throw new Error('The authentication provider did not confirm the password update.');
+      await deleteSession(sessionId);
+      appendCookies(res, [clearSessionCookie(), clearLegacyCookie()]);
+      return json(res, 200, { success: true, email: String(updatedUser.email || record.user.email || '') });
     }
     if (action === 'refresh') {
       const sessionId = cookies[COOKIE];
