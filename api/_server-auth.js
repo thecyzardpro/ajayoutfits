@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const SESSION_COOKIE = '__Host-ao_session';
 const LEGACY_REFRESH_COOKIE = '__Host-ao_refresh';
 const COOKIE_AGE = 60 * 60 * 24 * 30;
+const RECOVERY_SESSION_AGE = 15 * 60;
 const SESSION_PREFIX = 'ao:session:';
 const RELAY_PREFIX = 'ao:realtime-ticket:';
 const SENTINEL = 'ao-server-managed-session';
@@ -78,11 +79,13 @@ function normalizeRecord(data) {
   if (!data?.access_token || !data?.refresh_token || !data?.user) throw new Error('The authentication provider returned an incomplete session.');
   return { access_token: data.access_token, refresh_token: data.refresh_token, expires_at: expiresAt, user: data.user, created_at: Date.now() };
 }
-async function createSession(data) {
+async function createSession(data, options = {}) {
   const id = crypto.randomBytes(32).toString('base64url');
-  const record = normalizeRecord(data);
-  await redis(['SET', SESSION_PREFIX + digest(id), JSON.stringify(record), 'EX', String(COOKIE_AGE)]);
-  return { id, record };
+  const recovery = options.recovery === true;
+  const maxAge = recovery ? RECOVERY_SESSION_AGE : COOKIE_AGE;
+  const record = { ...normalizeRecord(data), ...(recovery ? { recovery: true, recovery_expires_at: Math.floor(Date.now() / 1000) + maxAge } : {}) };
+  await redis(['SET', SESSION_PREFIX + digest(id), JSON.stringify(record), 'EX', String(maxAge)]);
+  return { id, record, maxAge };
 }
 async function readSession(id) {
   if (!validSessionId(id)) return null;
@@ -97,7 +100,12 @@ async function deleteSession(id) {
 async function getFreshSession(id) {
   let record = await readSession(id);
   if (!record) return null;
-  if (Number(record.expires_at || 0) > Math.floor(Date.now() / 1000) + 180) return record;
+  const now = Math.floor(Date.now() / 1000);
+  if (record.recovery === true) {
+    const recoveryExpiresAt = Number(record.recovery_expires_at || 0);
+    if (!recoveryExpiresAt || now >= recoveryExpiresAt) { await deleteSession(id); return null; }
+  }
+  if (Number(record.expires_at || 0) > now + 180) return record;
 
   const sessionKey = SESSION_PREFIX + digest(id);
   const lockKey = 'ao:session-refresh-lock:' + digest(id);
@@ -144,7 +152,8 @@ async function getFreshSession(id) {
 
     const next = { ...record, ...normalizeRecord(refreshed), created_at: record.created_at || Date.now() };
     const saveIfUnchanged = "if redis.call('GET',KEYS[1])==ARGV[1] then redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[3]); return 1 else return 0 end";
-    const saved = await redis(['EVAL', saveIfUnchanged, '1', sessionKey, currentRaw, JSON.stringify(next), String(COOKIE_AGE)]);
+    const remainingTtl = next.recovery === true ? Math.max(1, Number(next.recovery_expires_at || 0) - Math.floor(Date.now() / 1000)) : COOKIE_AGE;
+    const saved = await redis(['EVAL', saveIfUnchanged, '1', sessionKey, currentRaw, JSON.stringify(next), String(remainingTtl)]);
     if (Number(saved) !== 1) return await readSession(id);
     return next;
   } finally {
